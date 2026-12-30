@@ -120,6 +120,25 @@ def revision_folders(roots, revision):
     return sorted(matches, key=lambda p: p.name)
 
 
+def incomplete_runs(roots, folders):
+    """Never silently drop a launch with matching sources and no receipt.
+
+    launch.json predates the trial summary and lacks stride and Git revision.
+    Matching launches veto approval, but cannot supply a completed sample.
+    """
+    sources = [json.loads((folder/'launch.json').read_text())['source_hashes']
+               for folder in folders]
+    missing = []
+    for root in roots:
+        for path in root.glob('*/launch.json'):
+            if (path.parent/'local_trial.json').exists():
+                continue
+            launch = json.loads(path.read_text())
+            if launch['source_hashes'] in sources:
+                missing.append(path.parent)
+    return sorted(missing, key=lambda p: p.name)
+
+
 def complete(passed, total):
     return all(total[c] >= REPEATS and total[c] == passed[c] for c in CASES)
 
@@ -156,10 +175,16 @@ if __name__ == '__main__':
     parser.add_argument('folders', type=Path, nargs='+')
     parser.add_argument('--revision', help='Inspect all receipts for this commit under the given output roots')
     args = parser.parse_args()
+    missing = []
     if args.revision:
         from local_trial import git
         revision = git('rev-parse', '--verify', args.revision+'^{commit}').decode().strip()
-        args.folders = revision_folders(args.folders, revision)
-    if not review(args.folders):
+        roots = args.folders
+        args.folders = revision_folders(roots, revision)
+        missing = incomplete_runs(roots, args.folders)
+    passed = review(args.folders)
+    for folder in missing:
+        print(folder.name, '同源码启动缺少完整回执，单列失败，不能放行。')
+    if missing or not passed:
         raise SystemExit('固定回归有失败或样本不足，不能放行。')
     print('固定回归通过。仍须独立验收局部规划接口、确有绕路和无路拒行试验。')

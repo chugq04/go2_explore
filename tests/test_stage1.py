@@ -4,7 +4,8 @@ import tempfile
 import unittest
 import numpy as np
 
-from tests.check_stage1 import CASES, REPEATS, complete, encounter, home_ok, recovery_motion, revision_folders
+from tests.check_stage1 import (CASES, REPEATS, complete, encounter, home_ok,
+                                incomplete_runs, recovery_motion, revision_folders)
 
 
 class RegressionEvidence(unittest.TestCase):
@@ -42,6 +43,17 @@ class RegressionEvidence(unittest.TestCase):
     def test_return_does_not_count_toward_recovery(self):
         self.evidence['return_started_s'] = 7.
         self.assertTrue(encounter(self.row, self.evidence, self.track))
+
+    def test_missing_receipt_is_separate_from_completed_sample(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for name,source in (('finished','a'),('interrupted','a'),('earlier','b')):
+                (root/name).mkdir()
+                (root/name/'launch.json').write_text(json.dumps({'source_hashes':{'file':source}}))
+            (root/'finished'/'local_trial.json').write_text('{"commit":"current"}')
+            folders=revision_folders([root],'current')
+            self.assertEqual(folders,[root/'finished'])
+            self.assertEqual(incomplete_runs([root],folders),[root/'interrupted'])
 
     def test_untriggered_or_unconfirmed_encounter(self):
         self.row['actor']['trigger_s'] = None
