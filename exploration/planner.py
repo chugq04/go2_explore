@@ -187,7 +187,7 @@ class Explorer:
             prior['radius_m'],prior['height_m'],ground_z=0.)
 
     @measured('observe_s')
-    def observe(self,points,sensor,pose,now):
+    def observe(self,points,sensor,pose,now,motion=None):
         p=np.asarray(points,float);sensor=np.asarray(sensor,float)
         self.raw_observations.append((float(now),p.copy(),sensor.copy(),np.asarray(pose,float).copy()))
         if self.began is None:self.began=now;self.last_gain_time=now
@@ -200,6 +200,8 @@ class Explorer:
         self.max_displacement=max(self.max_displacement,float(np.linalg.norm(self.pose[:2]-self.start[:2])))
         self.base_height=float(sensor[2]-self.lidar_mount[2,3])
         self.map.update(p,sensor,base_pose=pose,stamp=now)
+        if motion is not None:
+            motion.layer.reconcile(self.map,p,sensor,now,motion.tracks)
         if self.camera_objective is not None:
             self.camera_objective.add_geometry(p)
         self.grid=self.map.query_2d()

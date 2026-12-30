@@ -74,3 +74,69 @@ class MotionTests(unittest.TestCase):
         self.assertEqual(guard.filter(e,(.5,0.,0.),.5,.5),ZERO)
         guard.conflict=lambda e,c: None
         self.assertEqual(guard.filter(e,(.15,0.,0.),.6,.6),ZERO)
+
+
+class EvidenceTests(unittest.TestCase):
+    def setUp(self):
+        from exploration.transient import TransientLayer
+        self.layer=TransientLayer()
+        self.m=VoxelMap((-1,-1,-.2),.05,(60,60,40),outlier_cleanup=True)
+        self.hit=np.array([[.025,.025,.375]])
+        self.cell=tuple(self.m.world_to_grid(self.hit)[0])
+        self.sensor=np.array([-.5,.025,.375])
+        self.track=SimpleNamespace(born=.6,last=1.,moving=True,number=1,radius=.26,
+                                   x=np.array([.025,.025,.1,.5]))
+        self.m.support_hits[self.cell[:2]]=3
+        for i in range(4):
+            self.beam(.1*i)
+
+    def scan(self,p,t,tracks=()):
+        self.m.update(p,self.sensor,stamp=t)
+        self.layer.reconcile(self.m,p,self.sensor,t,tracks)
+
+    def beam(self,t,dy=0.):
+        self.scan(self.hit+[.7,dy,0.],t)
+
+    def test_real_counterevidence_only(self):
+        self.scan(self.hit,1.,[self.track])
+        self.assertTrue(self.m.hits[self.cell])
+        for i in range(6):
+            self.beam(1.3+i*.1,.09)
+        self.assertTrue(self.m.hits[self.cell])
+        for i in range(3):
+            self.beam(2.+.1*i)
+        self.beam(2.2)
+        self.assertTrue(self.m.hits[self.cell])
+        self.beam(2.3)
+        self.assertFalse(self.m.hits[self.cell])
+        self.assertEqual(self.m.raw_hit_history[self.cell],1)
+        self.assertEqual(self.layer.cleared[0]['counterframes'],4)
+        self.scan(self.hit,2.4)
+        self.assertTrue(self.m.hits[self.cell])
+
+    def test_no_age_eviction(self):
+        self.scan(self.hit,1.,[self.track])
+        self.scan(np.empty((0,3)),100.)
+        self.assertTrue(self.m.hits[self.cell])
+
+    def test_existing_structure_protected(self):
+        self.scan(self.hit,.5)
+        self.scan(self.hit,1.,[self.track])
+        for i in range(8):
+            self.beam(2.+.1*i)
+        self.assertTrue(self.m.hits[self.cell])
+
+    def test_fresh_static_hit_cancels_removal(self):
+        self.scan(self.hit,1.,[self.track])
+        self.scan(self.hit,1.5)
+        for i in range(8):
+            self.beam(2.+.1*i)
+        self.assertTrue(self.m.hits[self.cell])
+
+    def test_unknown_cannot_be_supplied_by_prediction(self):
+        self.m.free_scan_counts.fill(0)
+        self.m.free.fill(0)
+        self.scan(self.hit,1.,[self.track])
+        for i in range(8):
+            self.beam(2.+.1*i)
+        self.assertTrue(self.m.hits[self.cell])

@@ -86,6 +86,8 @@ class Track:
 
 class MotionGuard:
     def __init__(self):
+        from .transient import TransientLayer
+        self.layer = TransientLayer()
         self.tracks = []
         self.seq = self.frames = self.masked = 0
         self.last = None
@@ -201,5 +203,5 @@ class MotionGuard:
         return result
 
     def report(self):
-        return dict(scans=self.frames,clusters_started=self.seq,masked_camera_hits=self.masked,
+        return dict(transient=self.layer.report(),scans=self.frames,clusters_started=self.seq,masked_camera_hits=self.masked,
                     decisions=self.counts,events=self.events)

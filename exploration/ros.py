@@ -53,7 +53,7 @@ class ExplorationMapping(Mapping):
         if config.get('local_navigation'):
             from .local_motion import MotionGuard
             self.motion_guard=MotionGuard()
-            files.append('exploration/local_motion.py')
+            files.extend(['exploration/local_motion.py','exploration/transient.py'])
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}
         (folder/'launch.json').write_text(json.dumps(dict(config=config,source_hashes=self.source_hashes,
             exit_on_finish=bool(exit_on_finish),hardware_connection=False),indent=2)+'\n')
@@ -406,7 +406,7 @@ class ExplorationMapping(Mapping):
         t=key*1e-9
         if self.motion_guard is not None:
             self.motion_guard.observe(self.explorer.map,world,sensor,t)
-        self.explorer.observe(world,sensor,pose,t)
+        self.explorer.observe(world,sensor,pose,t,motion=self.motion_guard)
         if self.terminal:
             # Continue collecting real observations during manual inspection,
             # without reclassifying the already finished attempt as success.
