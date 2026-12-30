@@ -312,6 +312,7 @@ class ExplorationMapping(Mapping):
                 reason=e.active_result.reasons[0] if e.camera_objective else 'exploration_terminal'
             elif e.active_result.state=='COVERAGE_COMPLETE' and reason is None:
                 reason='camera_coverage_complete' if e.camera_objective else 'exploration_terminal'
+            elif getattr(e,'_blocked_return',False):reason='persistent_blockage_partial'
             elif t-e.began>=self.config['max_duration_s']:reason='exploration_budget'
             elif (t-self.progress_at>=self.config.get('camera_stall_s',35.) and
                   (e.goal is None or e.follower.reason!='tracking') and not self.gap):

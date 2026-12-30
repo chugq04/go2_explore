@@ -658,7 +658,10 @@ class Explorer:
             self.selection_stats['status']='LATEST_MAP_RECHECK_FAILED';return False
         if result['info'].get('search_space') in ('local_reconnection','departure_pivot'):
             from .local_route import reserve
-            if not reserve(self,path):
+            from .home_field import pivot_safe
+            refuge=result['info'].get('departure_refuge')
+            if (not reserve(self,path) or (refuge is not None and
+                    (len(path)<3 or tuple(path[2])!=tuple(refuge) or not pivot_safe(self,refuge)))):
                 self.selection_stats['status']='LOCAL_RESERVE_LOST'
                 return False
         if result['info'].get('adaptive'):

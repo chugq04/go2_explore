@@ -136,14 +136,15 @@ def guard_departure(e,cmd):
     disk=fresh and clear_pivot_disk(e,q)
     ok=disk or (fresh and pivot_safe(e,q))
     if (not ok and fresh and v<=.15 and e.last_plan_info.get('departure_refuge')
-            and e.now>getattr(e,'_moving_until',-math.inf)):
+            and e.now>=getattr(e,'_moving_until',-math.inf)):
         # A measured forward escape can bridge a gap in TURNING space.
         # It must be on this leg, before its endpoint, and remain entirely
         # traversable both ways. No predicted pivot grants a turn in place.
         u=np.array([math.cos(yaw),math.sin(yaw)])
         back=wrap(yaw+math.pi)
         remaining=float(np.subtract(e.follower.path[e.follower.index][:2],q[:2])@u)
-        for gap in dict.fromkeys((m.radius*.5,m.radius,min(remaining,1.5*m.radius))):
+        for gap in dict.fromkeys((m.radius*.5,m.radius,min(remaining,1.5*m.radius),
+                                  min(remaining,3*m.radius))):
             if gap>remaining or gap<=0.:
                 continue
             end=(*np.add(q[:2],gap*u),yaw)
@@ -155,20 +156,42 @@ def guard_departure(e,cmd):
                 ok=True
                 e.last_plan_info['escape_checks']+=1
                 break
+        if not ok and remaining>=2*m.radius and not e.last_plan_info.get('realigned'):
+            # Stop before switching headings. The next command must pass
+            # the follower, traffic guard and braking checks all over again.
+            for offset in (2*e.follower.heading_tolerance,-2*e.follower.heading_tolerance):
+                angle=wrap(yaw+offset)
+                pivot=(x,y,angle)
+                d=min(remaining+distance,3*m.radius)
+                end=(x+d*math.cos(angle),y+d*math.sin(angle),angle)
+                path=[tuple(e.pose),pivot,end]
+                if not (clear_pivot_disk(e,end) and bypass_reserve(e,pivot,end)
+                        and reserve(e,path)):
+                    continue
+                e.last_plan_info['realigned']=dict(t=e.now,goal=list(end),previous=e.goal.tolist())
+                e.follower.set_path(path)
+                e.goal=np.asarray(end)
+                e.goal_since=e.now
+                e.goal_timeout=e._path_timeout(path)
+                e._route_epoch+=1
+                e._prefetched_result=None
+                return (0.,0.,0.)
     if survey and ('verified' not in survey or not ok):
         survey.update(verified=bool(ok),check_revision=m.revision,check_time=e.now,
                       remaining_columns=sum(survey_remaining(e,g) for g in survey['groups']),
                       pivot=list(q))
     if ok:
         return cmd
+    e.last_plan_info['turnaround_veto']=True
     e.local_repairs.append(dict(t=e.now,reason='turnaround_unverified',pivot=list(q),
                                 revision=m.revision,rejection=e.last_rejection if fresh else 'stale'))
     e.follower.reason='unsafe_swept_horizon'
     return (0.,0.,0.)
 
 
-def departure_pivot(e,target):
+def departure_pivot(e,target,budget=2.):
     """Find a nearby observation with turning space away from unseen flanks."""
+    deadline=time.perf_counter()+budget
     m=e.map
     a=tuple(e.pose)
     delta=np.subtract(target[:2],a[:2])
@@ -201,6 +224,8 @@ def departure_pivot(e,target):
     # Rejoin the original viewing leg as soon as a full turn is possible.
     # Force the intermediate vertex: a straight shortcut loses its reserve.
     for merit,(a,pivot,_) in ranked:
+        if time.perf_counter()>=deadline:
+            return [],dict(reason='departure_search_budget')
         yaw=pivot[2]
         q=(*np.add(a[:2],m.radius*np.array([math.cos(yaw),math.sin(yaw)])),yaw)
         if not pivot_safe(e,q):
@@ -210,6 +235,8 @@ def departure_pivot(e,target):
             return [a,pivot,*tail],dict(search_space='local_reconnection',reason='clear',
                                         departure_refuge=list(q),escape_checks=0,merit=merit)
     for merit,path in ranked:
+        if time.perf_counter()>=deadline:
+            return [],dict(reason='departure_search_budget')
         if reserve(e,path):
             return path,dict(search_space='departure_pivot',reason='clear',
                              departure_refuge=list(path[-1]),postponed_target=list(target),
@@ -354,7 +381,7 @@ def schedule(e):
 
 
 def worker(e):
-    if (len(e.local_repairs)>=2 and e.local_repairs[-2].get('reason')=='turnaround_unverified'
+    if (e.last_plan_info.get('turnaround_veto')
             and e.start_region is not None and e.max_displacement<e.start_region.radius):
         path,info=departure_pivot(e,e._repair_goal)
     else:

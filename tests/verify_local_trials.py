@@ -49,11 +49,17 @@ if __name__ == '__main__':
     if not __debug__:
         raise SystemExit('Camera evidence checks need Python assertions enabled.')
     parser = argparse.ArgumentParser()
-    parser.add_argument('root', type=Path)
+    parser.add_argument('roots', type=Path, nargs='+',
+                        help='Run directories are resolved unambiguously across these worktrees')
     parser.add_argument('--manifest', type=Path, default=ROOT/'docs/local-trials.json')
     args = parser.parse_args()
     trials = json.loads(args.manifest.read_text())
     if not trials or len({t['run'] for t in trials}) != len(trials):
         raise ValueError('Missing or duplicate trial')
-    results = [verify(args.root/t['run'], t) for t in trials]
+    results = []
+    for t in trials:
+        matches = [root/t['run'] for root in args.roots if (root/t['run']).is_dir()]
+        if len(matches) != 1:
+            raise ValueError(f"{t['run']}: expected one run directory, found {len(matches)}")
+        results.append(verify(matches[0], t))
     print(json.dumps(results, indent=2, allow_nan=False))

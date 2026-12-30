@@ -225,6 +225,15 @@ class MotionGuard:
                             home.obstructed(t)
                         elif getattr(e,'goal',None) is not None:
                             e.follower.reason = 'unsafe_swept_horizon'
+                            if rejection.get('reason')=='occupied' and getattr(e,'camera_objective',None) is not None:
+                                from .aisle import budget_left
+                                # Do not spend the last turning opportunity on
+                                # another stationary view of a blocked lane.
+                                dx,dy=e.start[:2]-e.pose[:2]
+                                turn=abs(math.remainder(math.atan2(dy,dx)-yaw,2*math.pi))
+                                home_time=turn/e.follower.yaw_speed+math.hypot(dx,dy)/.15
+                                if budget_left(e)<=home_time:
+                                    e._blocked_return=True
                         state = 'reselect'
                         self.restart = None
         if (home is None and result[0]>0. and getattr(e,'goal',None) is not None

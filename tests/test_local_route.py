@@ -202,3 +202,53 @@ class DepartureSurvey(unittest.TestCase):
                     m.hits[tuple(m.world_to_grid([.8,0.,.34]))]=1
                 e.plan_free=None
                 self.assertEqual(guard_departure(e,(.5,0.,0.)),(0.,0.,0.))
+
+    def test_turn_led_leg_preserves_goal_and_excludes_portals(self):
+        from exploration.local_route import survey_departure
+        e=self.launch()
+        a,b=e.follower.path[-2:]
+        path=[(*a[:2],1.),a,b]
+        info={'search_space':'forward_corridor'}
+        survey=survey_departure(e,path,info)
+        self.assertEqual(len(survey),5)
+        self.assertEqual(survey[0],path[0])
+        self.assertEqual(survey[-2:],path[-2:])
+        self.assertGreater(survey[1][2],0.)
+        self.assertEqual(survey_departure(e,path,dict(info,portal=True)),path)
+
+    def test_turning_refuge_rejoins_and_rechecks_live_map(self):
+        from exploration.local_route import departure_pivot
+        e=self.launch(signs=(1,))
+        target=tuple(e.goal)
+        e.goal=None
+        path,info=departure_pivot(e,target)
+        self.assertTrue(path,info)
+        self.assertEqual(info['search_space'],'local_reconnection')
+        self.assertLess(path[2][1],0.)
+        np.testing.assert_allclose(path[-1],target)
+        self.assertTrue(forward(path))
+        self.assertTrue(reserve(e,path))
+        self.assertFalse(departure_pivot(e,target,budget=0.)[0])
+        r=result(e,path,'repair')
+        r['info']=info
+        cell=tuple(e.map.world_to_grid([*path[2][:2],.25]))
+        e.map.hits[cell]=1
+        self.assertFalse(e._apply_selection_result(r))
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_escape_needs_clear_stopping_tail_and_no_active_encounter(self):
+        from exploration.local_route import guard_departure
+        e=self.launch(signs=())
+        e.last_plan_info=dict(search_space='departure_pivot',departure_refuge=[.86,0.,0.],escape_checks=0)
+        e.follower.set_path([(0.,0.,0.),(.86,0.,0.)])
+        m=e.map
+        m.hits[tuple(m.world_to_grid([.12,.44,.24]))]=1
+        cmd=(.15,0.,0.)
+        self.assertEqual(guard_departure(e,cmd),cmd)
+        self.assertEqual(e.last_plan_info['escape_checks'],1)
+        e._moving_until=e.now+1.
+        self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
+        e._moving_until=e.now-1.
+        m.hits[tuple(m.world_to_grid([.93,0.,.22]))]=1
+        self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
