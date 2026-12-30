@@ -48,35 +48,94 @@ def survey_departure(e,path,info):
           &(abs(side)>m.half_extents[1])&(abs(side)<=m.radius+m.resolution))
     angles=np.arctan2(side[need],along[need])
     offsets=[]
+    groups=[]
     for sign in (-1.,1.):
         group=angles[angles*sign>0.]
         if len(group):
+            groups.append(ij[need][angles*sign>0.].tolist())
             offsets.append(sign*(float(abs(group).max())+e.follower.heading_tolerance))
     if not offsets:
         return path
     prefix=[(*a[:2],wrap(a[2]+d)) for d in offsets]
     info['departure_survey']=dict(unknown_columns=len(angles),offsets=offsets,
-                                  revision=m.revision,columns=ij[need].tolist())
+                                  revision=m.revision,groups=groups,early_exits=[])
     return [a,*prefix,a,b]
 
 
-def guard_departure(e,cmd):
-    """Veto an unobserved first turnaround after the survey, never authorize motion."""
-    survey=e.last_plan_info.get('departure_survey')
-    if not survey or cmd[0]<=0. or survey.get('verified'):
-        return cmd
+def survey_remaining(e,group):
+    i,j=np.asarray(group).T
     m=e.map
-    i,j=np.asarray(survey['columns']).T
     z=m.world_to_grid([0.,0.,m.ground_z+.061])[2]
-    missing=((m.free[i,j,z:z+2]==0)&(e._planning()[i,j,z:z+2]==0)).any(axis=1)
+    slab=(i,j,slice(z,z+2))
+    return int(((e._planning()[slab]==0)|(m.hits[slab]>0)).any(axis=1).sum())
+
+
+def advance_survey(e):
+    """End a sweep early only on new free evidence, recheck the next pivot."""
+    survey=e.last_plan_info.get('departure_survey')
+    f=e.follower
+    if (not survey or f.reason!='tracking' or not 1<=f.index<=len(survey['groups'])
+            or e.map.revision<=survey['revision']
+            or survey_remaining(e,survey['groups'][f.index-1])):
+        return
+    target=(*e.pose[:2],f.path[f.index+1][2])
+    if e.valid(e.pose,target):
+        survey['early_exits'].append(dict(t=e.now,index=f.index,yaw=e.pose[2]))
+        f.index+=1
+        f.turning=False
+
+
+def clear_pivot_disk(e,q):
+    """Sufficient full-height circular enclosure of every yaw, including feet.
+
+    Disk failure is inconclusive. Use the exact 3-D yaw sweep in that case.
+    This is an additional veto after the follower, never a motion permit.
+    """
+    m=e.map
+    r=m.radius+m.resolution/math.sqrt(2)+1.e-8
+    centre=np.asarray(q[:2])
+    lo,hi=m.world_to_grid([centre-r,centre+r])
+    if not (m._valid(lo) and m._valid(hi)):
+        return False
+    area=np.s_[lo[0]:hi[0]+1,lo[1]:hi[1]+1]
+    zlo,zhi=m.world_to_grid([[0.,0.,m.ground_z+h] for h in m.robot_height])[:,2]
+    if zlo<0 or zhi>=m.shape[2]:
+        return False
+    slab=area+(slice(zlo,zhi+1),)
+    unsafe=((e._planning()[slab]==0)|(m.hits[slab]>0)).any(axis=2)
+    feet=m._supported()[area]
+    if e.start_region is not None:
+        feet=feet|e.start_region.support[area]
+    for mask,limit in ((unsafe,r),(~feet,math.hypot(*m.foot_offsets)+m.resolution/math.sqrt(2))):
+        if mask.any():
+            xy=m.grid_to_world(np.argwhere(mask)+lo)
+            if (np.linalg.norm(xy-centre,axis=1)<=limit).any():
+                return False
+    return True
+
+
+def guard_departure(e,cmd):
+    """Keep a turnaround at the current braking endpoint across route changes."""
+    m=e.map
+    v,vy,w=cmd
+    if (v<=0. or vy or w or e.start_region is None
+            or e.max_displacement>e.start_region.radius+m.radius):
+        return cmd
+    survey=e.last_plan_info.get('departure_survey')
+    fresh=not survey or m.revision>survey['revision']
     x,y,yaw=e.pose
-    distance=m.radius+.15*e.follower.horizon
+    distance=.80 if v>.25 else v*(max(1.2,e.follower.horizon) if v>.15 else e.follower.horizon)
     q=(x+distance*math.cos(yaw),y+distance*math.sin(yaw),yaw)
-    ok=(m.revision>survey['revision'] and e.valid(e.pose,q) and pivot_safe(e,q))
-    survey.update(verified=bool(ok),check_revision=m.revision,check_time=e.now,
-                  remaining_columns=int(missing.sum()),pivot=list(q))
+    disk=fresh and clear_pivot_disk(e,q)
+    ok=disk or (fresh and pivot_safe(e,q))
+    if survey and ('verified' not in survey or not ok):
+        survey.update(verified=bool(ok),check_revision=m.revision,check_time=e.now,
+                      remaining_columns=sum(survey_remaining(e,g) for g in survey['groups']),
+                      pivot=list(q))
     if ok:
         return cmd
+    e.local_repairs.append(dict(t=e.now,reason='turnaround_unverified',pivot=list(q),
+                                revision=m.revision,rejection=e.last_rejection if fresh else 'stale'))
     e.follower.reason='unsafe_swept_horizon'
     return (0.,0.,0.)
 

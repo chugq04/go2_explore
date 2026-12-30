@@ -227,6 +227,12 @@ class MotionGuard:
                             e.follower.reason = 'unsafe_swept_horizon'
                         state = 'reselect'
                         self.restart = None
+        if (home is None and result[0]>0. and getattr(e,'goal',None) is not None
+                and getattr(e,'start_region',None) is not None):
+            from .local_route import guard_departure
+            result=guard_departure(e,result)
+            if result==ZERO:
+                state='turnaround_stop'
         if state != self.status:
             self.events.append(dict(t=t,event=state,track=track,requested=list(cmd),
                                     issued=list(result),pose=e.pose.tolist()))
