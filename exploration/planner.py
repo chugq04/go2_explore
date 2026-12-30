@@ -648,6 +648,9 @@ class Explorer:
             (b[0]-a[0])*math.cos(b[2])+(b[1]-a[1])*math.sin(b[2]) < -1e-7
             for a,b in zip(path,path[1:])):
             self.selection_stats['status']='INCOMPATIBLE_DIRECTION';return False
+        if self.cfg.get('local_navigation') and result.get('mode')=='normal':
+            from .local_route import survey_departure
+            path=survey_departure(self,path,result['info'])
         # The worker never authorizes stale motion; revalidate every returned edge
         # against the latest map before replacing the current path.
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):

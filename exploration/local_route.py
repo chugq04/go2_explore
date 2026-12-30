@@ -16,6 +16,47 @@ from .home_field import pivot_safe
 from .search import wrap
 
 
+def survey_departure(e,path,info):
+    """Point the tilted LiDAR at unseen low cells before leaving a safe pivot.
+
+    Only propose pure turns. This does not make unmeasured cells free or
+    authorize entry. The caller checks all legs on the current map, and the
+    ordinary follower checks the braking horizon at each scan.
+    """
+    if (e.goal_log or len(path)!=2 or info.get('search_space')!='forward_corridor'
+            or info.get('portal') or not e.start_region or e.max_displacement>.05):
+        return path
+    a,b=path
+    m=e.map
+    if math.dist(a[:2],b[:2])<2*m.radius or abs(wrap(b[2]-a[2]))>.01:
+        return path
+    # The outer flanks of the turning footprint are not covered by a
+    # straight sweep. Look at them while they are still in sensor range.
+    centre=m.world_to_grid(a[:2])
+    win=math.ceil(2*m.radius/m.resolution)
+    lo=np.maximum(0,centre-win)
+    hi=np.minimum(m.shape[:2],centre+win+1)
+    z=m.world_to_grid([0.,0.,m.ground_z+.061])[2]
+    slab=np.s_[lo[0]:hi[0],lo[1]:hi[1],z:z+2]
+    ij=np.argwhere(((e._planning()[slab]==0)&(m.hits[slab]==0)).any(axis=2))+lo
+    xy=m.grid_to_world(ij)-a[:2]
+    c,s=math.cos(a[2]),math.sin(a[2])
+    along,side=xy@[c,s],xy@[-s,c]
+    need=((along>m.radius*.8)&(along<1.65*m.radius)
+          &(abs(side)>m.half_extents[1])&(abs(side)<=m.radius))
+    angles=np.arctan2(side[need],along[need])
+    offsets=[]
+    for sign in (-1.,1.):
+        group=angles[angles*sign>0.]
+        if len(group):
+            offsets.append(float(np.median(group)))
+    if not offsets:
+        return path
+    prefix=[(*a[:2],wrap(a[2]+d)) for d in offsets]
+    info['departure_survey']=dict(unknown_columns=len(angles),offsets=offsets)
+    return [a,*prefix,a,b]
+
+
 def regularize(points):
     """Least squares guide with second and third differences, fixed endpoints."""
     p = np.asarray(points,dtype=float)
