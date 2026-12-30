@@ -49,7 +49,9 @@ def survey_departure(e,path,info):
     angles=np.arctan2(side[need],along[need])
     offsets=[]
     groups=[]
-    for sign in (-1.,1.):
+    # Scan the side with the most missing columns first, while the lidar
+    # still has its original standoff from the low cells.
+    for sign in sorted((-1.,1.),key=lambda s:-int((angles*s>0.).sum())):
         group=angles[angles*sign>0.]
         if len(group):
             groups.append(ij[need][angles*sign>0.].tolist())

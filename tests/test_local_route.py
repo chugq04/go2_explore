@@ -103,3 +103,102 @@ class LocalFillet(unittest.TestCase):
         e.grid=e.map.query_2d()
         self.assertNotEqual(e.corners.command(e),(.12,0.,.18))
         self.assertIsNone(e.corners.active)
+
+
+class DepartureSurvey(unittest.TestCase):
+    def launch(self,yaw=0.,signs=(-1,1)):
+        from exploration.local_route import survey_departure
+        from exploration.start_region import KnownStartRegion
+        e=fixture(yaw)
+        e.cfg['local_navigation']=True
+        e.start_region=KnownStartRegion(e.map,e.start,.8,.7)
+        e.goal_log=[dict(search={'search_space':'initial_camera_view'})]
+        c,s=np.cos(yaw),np.sin(yaw)
+        path=[tuple(e.pose),(3*c,3*s,yaw)]
+        info=dict(search_space='forward_corridor')
+        for side in signs:
+            xy=.72*np.array([c,s])+side*.47*np.array([-s,c])
+            k=tuple(e.map.world_to_grid([*xy,.075]))
+            e.map.free[k]=0
+        before=e.map.free.copy()
+        prefix=survey_departure(e,path,info)
+        np.testing.assert_array_equal(before,e.map.free)
+        self.assertFalse(e.camera_coverage.records)
+        self.assertEqual(prefix[-2:],path)
+        e.goal=np.array(path[-1])
+        e.follower.set_path(prefix)
+        e.last_plan_info=info
+        return e
+
+    def test_no_missing_no_turn(self):
+        e=self.launch(signs=())
+        self.assertEqual(len(e.follower.path),2)
+        self.assertNotIn('departure_survey',e.last_plan_info)
+
+    def test_mirrored_flanks_after_camera_scan(self):
+        for yaw in (0.,.7,-2.85,2.92):
+            for signs in ((1,),(-1,),(-1,1)):
+                with self.subTest(yaw=yaw,signs=signs):
+                    e=self.launch(yaw,signs)
+                    survey=e.last_plan_info['departure_survey']
+                    self.assertEqual(len(e.follower.path),3+len(signs))
+                    np.testing.assert_array_equal(np.sign(survey['offsets']),signs)
+                    self.assertEqual(survey['unknown_columns'],len(signs))
+                    self.assertTrue(all(e.valid(p,q) for p,q in zip(e.follower.path,e.follower.path[1:-1])))
+
+    def test_early_exit_requires_measurement_and_safe_remaining_turn(self):
+        from exploration.local_route import advance_survey
+        e=self.launch()
+        f=e.follower
+        advance_survey(e)
+        self.assertEqual(f.index,1)
+        e.map.revision+=1
+        advance_survey(e)
+        self.assertEqual(f.index,1)
+        e.map.free.fill(1)
+        e.plan_free=None
+        e.map.hits[tuple(e.map.world_to_grid([.05,.15,.25]))]=1
+        advance_survey(e)
+        self.assertEqual(f.index,1)
+        e.map.hits.fill(0)
+        advance_survey(e)
+        self.assertEqual(f.index,2)
+
+    def test_stale_survey_veto(self):
+        from exploration.local_route import guard_departure
+        e=self.launch()
+        self.assertEqual(guard_departure(e,(.15,0.,0.)),(0.,0.,0.))
+        self.assertFalse(e.last_plan_info['departure_survey']['verified'])
+
+    def test_stopping_distance_and_replan_do_not_bypass_pivot(self):
+        from exploration.local_route import guard_departure
+        for velocity,distance in ((.15,.168),(.25,.3),(.5,.8)):
+            e=self.launch()
+            e.map.revision+=1
+            e.map.free.fill(1)
+            e.plan_free=None
+            cmd=(velocity,0.,0.)
+            self.assertEqual(guard_departure(e,cmd),cmd)
+            q=e.last_plan_info['departure_survey']['pivot']
+            self.assertAlmostEqual(q[0],distance)
+            e.last_plan_info={'search_space':'local_reconnection'}
+            cell=tuple(e.map.world_to_grid([distance,.40,.24]))
+            e.map.hits[cell]=1
+            self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
+            self.assertEqual(e.follower.reason,'unsafe_swept_horizon')
+
+    def test_missing_support_unknown_and_low_ceiling(self):
+        from exploration.local_route import guard_departure
+        for failure in ('unknown','support','ceiling'):
+            with self.subTest(failure=failure):
+                e=self.launch(signs=())
+                m=e.map
+                if failure=='unknown':
+                    m.free[tuple(m.world_to_grid([.8,.4,.12]))]=0
+                if failure=='support':
+                    m.support_hits.fill(0)
+                    m._support_cache=None
+                if failure=='ceiling':
+                    m.hits[tuple(m.world_to_grid([.8,0.,.34]))]=1
+                e.plan_free=None
+                self.assertEqual(guard_departure(e,(.5,0.,0.)),(0.,0.,0.))
