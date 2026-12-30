@@ -225,7 +225,12 @@ class DriveWindow:
 
 
 def drive(args):
-    if getattr(args,'sim_layout',None):
+    traffic=None
+    if getattr(args,'sim_traffic',None):
+        from .traffic import Traffic
+        traffic=Traffic(args.sim_layout or 'office',args.sim_traffic,args.layout_receipt)
+        m,d=traffic.model,traffic.data
+    elif getattr(args,'sim_layout',None):
         from .sim_layout import load_layout
         m,d = load_layout(args.sim_layout,args.layout_receipt)
     else:
@@ -256,7 +261,7 @@ def drive(args):
     render_times=[];sensor_times=[];physics_times=[];wait_wall_s=0.
     def performance_report():
         wall=time.perf_counter()-run_wall_start
-        return dict(wall_s=wall,sim_s=float(d.time),real_time_factor=float(d.time/max(wall,1e-9)),
+        return dict(traffic_closest=traffic.closest if traffic else None,wall_s=wall,sim_s=float(d.time),real_time_factor=float(d.time/max(wall,1e-9)),
                     planning_wait_wall_s=wait_wall_s,
                     render_p95_ms=float(np.percentile(render_times,95)*1000) if render_times else None,
                     sensor_p95_ms=float(np.percentile(sensor_times,95)*1000) if sensor_times else None,
@@ -341,7 +346,9 @@ def drive(args):
             # Batches keep UI/key-release latency low even when running below real time.
             for _ in range(5):
                 t_physics=time.perf_counter()
+                if traffic:traffic.move()
                 ctrl.step(*cmd)
+                if traffic and step%5==0:traffic.measure()
                 physics_times.append(time.perf_counter()-t_physics)
                 if len(physics_times)>2000:del physics_times[:-1000]
                 # mj_step with Euler leaves site poses and sensor data at the pre-integration state.
@@ -395,6 +402,7 @@ def drive(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sim-traffic',choices=('cross','block'),help='simulator-only moving obstacle')
     parser.add_argument('--sim-layout',choices=('office','islands','oblique'))
     parser.add_argument('--layout-receipt')
     parser.add_argument('--fd',type=int)

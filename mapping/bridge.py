@@ -353,8 +353,9 @@ def run(args):
         for var in ('LD_LIBRARY_PATH','PYTHONPATH','AMENT_PREFIX_PATH','COLCON_PREFIX_PATH'):
             env.pop(var,None)
         command = [env['SIM_PY'],'-m','mapping.drive','--fd',str(child.fileno()),'--stride',str(args.stride)]
-        if getattr(args,'sim_layout',None):
-            command+=['--sim-layout',args.sim_layout,'--layout-receipt',str(folder/'sim_layout.json')]
+        if getattr(args,'sim_traffic',None):command+=['--sim-traffic',args.sim_traffic]
+        if getattr(args,'sim_layout',None) or getattr(args,'sim_traffic',None):
+            command+=['--sim-layout',args.sim_layout or 'office','--layout-receipt',str(folder/'sim_layout.json')]
         if args.headless: command.append('--headless')
         if args.demo: command.append('--demo')
         if args.unpaced: command.append('--unpaced')
@@ -431,6 +432,7 @@ if __name__ == '__main__':
     parser.add_argument('--stride',type=int,choices=[1,3,5],default=3,help='keep every Nth ray; 1 = full template')
     parser.add_argument('--explore',action='store_true',help='sensor-only autonomous exploration; T toggles manual mode')
     parser.add_argument('--exploration-config',default=str(ROOT/'exploration/config.json'))
+    parser.add_argument('--sim-traffic',choices=('cross','block'),help='simulator-only moving obstacle')
     parser.add_argument('--sim-layout',choices=('office','islands','oblique'),help='MuJoCo test fixture, passed only to the simulator')
     parser.add_argument('--camera-route',choices=('local','closed','roof','lanes','flow','glide','adaptive','rows'),
                         help='camera route policy. adaptive samples body-relative measured free space and scores predicted camera gains without scene-specific geometry')

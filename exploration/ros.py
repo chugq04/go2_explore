@@ -40,7 +40,7 @@ class ExplorationMapping(Mapping):
                           'exploration/camera_objective.py','exploration/interior.py','exploration/mission_progress.py',
                           'exploration/boundary.py','exploration/voxel.py','exploration/gap_views.py',
                           'exploration/visual_route.py','exploration/roof_views.py','exploration/aisle.py',
-                          'mapping/bridge.py','robot/calibration.json'])
+                          'mapping/bridge.py','mapping/traffic.py','robot/calibration.json'])
         if config.get('body_envelope')=='general_fast':files.extend(['exploration/fast_tiles.json','exploration/home_field.py'])
         if config.get('camera_route') in ('flow','glide','adaptive'):files.extend(['exploration/curve.py','exploration/corner_tiles.json'])
         if config.get('camera_route')=='adaptive':
