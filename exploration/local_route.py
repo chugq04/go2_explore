@@ -35,13 +35,18 @@ def straight_refuge(e,path,info):
     if (length<e.start_region.radius+e.map.radius or abs(wrap(a[2]-b[2]))>1.e-8
             or delta@[math.cos(a[2]),math.sin(a[2])]<length-1.e-8):
         return False
-    distance=min(length,3*e.map.radius)
-    q=(*np.add(a[:2],distance*delta/length),a[2])
-    if (not clear_pivot_disk(e,q) or not pivot_safe(e,q)
-            or not reserve(e,[a,q]) or not reserve(e,path)):
-        return False
-    info.update(departure_refuge=list(q),straight_refuge=True,escape_checks=0)
-    return True
+    # The edge of the 3-radius lookahead can coincide with an obstacle.
+    # Require a complete turning refuge on the same measured line.
+    r=e.map.radius
+    for distance in (1.5*r,2*r,2.5*r,3*r,length):
+        if distance>length:
+            continue
+        q=(*np.add(a[:2],distance*delta/length),a[2])
+        if (clear_pivot_disk(e,q) and pivot_safe(e,q)
+                and reserve(e,[a,q]) and reserve(e,path)):
+            info.update(departure_refuge=list(q),straight_refuge=True,escape_checks=0)
+            return True
+    return False
 
 
 def survey_departure(e,path,info):
@@ -110,8 +115,16 @@ def advance_survey(e):
     survey=e.last_plan_info.get('departure_survey')
     f=e.follower
     if (not survey or f.reason!='tracking' or not 1<=f.index<=len(survey['groups'])
-            or e.map.revision<=survey['revision']
-            or survey_remaining(e,survey['groups'][f.index-1])):
+            or e.map.revision<=survey['revision']):
+        return
+    if f.index>1 and 'refuge_retry' not in survey:
+        survey['refuge_retry']=e.now
+        target=(*e.pose[:2],f.path[-2][2])
+        if e.valid(e.pose,target) and straight_refuge(e,f.path[-2:],e.last_plan_info):
+            f.index=len(f.path)-2
+            f.turning=False
+            return
+    if survey_remaining(e,survey['groups'][f.index-1]):
         return
     target=(*e.pose[:2],f.path[f.index+1][2])
     if e.valid(e.pose,target):
