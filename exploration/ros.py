@@ -48,6 +48,12 @@ class ExplorationMapping(Mapping):
                           'exploration/branch_views.py','mapping/sim_layout.py'])
         if config.get('camera_route') in ('glide','adaptive'):files.extend(['exploration/glide.py','exploration/residual_views.py'])
         if config.get('row_sweeps'):files.append('exploration/row_route.py')
+        self.motion_guard=None
+        self.imu_time=0.
+        if config.get('local_navigation'):
+            from .local_motion import MotionGuard
+            self.motion_guard=MotionGuard()
+            files.append('exploration/local_motion.py')
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}
         (folder/'launch.json').write_text(json.dumps(dict(config=config,source_hashes=self.source_hashes,
             exit_on_finish=bool(exit_on_finish),hardware_connection=False),indent=2)+'\n')
@@ -85,6 +91,7 @@ class ExplorationMapping(Mapping):
             pass
 
     def packet(self,kind,ns,payload):
+        if kind==b'I':self.imu_time=ns*1e-9
         if kind==b'J':
             if not self.manual and not self.terminal and self.config.get('return_home',False):
                 self.home_requested=True
@@ -250,7 +257,12 @@ class ExplorationMapping(Mapping):
             T=estimated@self.body_base@rig
             world=points@T[:3,:3].T+T[:3,3]
             if not self.terminal:
-                update=e.camera_coverage.observe(world,T[:3,3],stamp*1e-9)
+                admitted=world
+                if self.motion_guard is not None:
+                    keep=self.motion_guard.camera_mask(world,stamp*1e-9)
+                    e.camera_objective.add_geometry(world[~keep])
+                    admitted=world[keep]
+                update=e.camera_coverage.observe(admitted,T[:3,3],stamp*1e-9)
                 self.last_camera_count=update['confirmed_surface_voxels']
             if self.camera_pub.get_subscription_count() and stamp*1e-9-self.last_panel>=.48:
                 self.last_panel=stamp*1e-9
@@ -392,6 +404,8 @@ class ExplorationMapping(Mapping):
         world=xyz@self.level[:3,:3].T+self.level[:3,3]
         sensor=(body@np.asarray(RIG['T_body_from_lidar']))[:3,3]
         t=key*1e-9
+        if self.motion_guard is not None:
+            self.motion_guard.observe(self.explorer.map,world,sensor,t)
         self.explorer.observe(world,sensor,pose,t)
         if self.terminal:
             # Continue collecting real observations during manual inspection,
@@ -403,6 +417,9 @@ class ExplorationMapping(Mapping):
             return
         self.explorer.motion_evidence=self.stop_evidence(t)
         cmd=(0.,0.,0.) if t<4. else self._mission_command(t)
+        if self.motion_guard is not None and not self.manual:
+            cmd=self.motion_guard.filter(self.explorer,cmd,t,self.imu_time)
+            if self.home_control is not None:self.home_control.last_command=cmd
         if self.explorer.current_conflict:self.save_conflict_snapshot()
         self.send_control(b'V',key,VELOCITY.pack(*cmd))
         if self.explorer.active_result is None:return
@@ -522,6 +539,7 @@ class ExplorationMapping(Mapping):
                     mode_events=self.mode_events,truth_used_for_planning=False),indent=2)+'\n')
             return
         report=self.explorer.report();report['physics_evaluation']=self.evaluation
+        if self.motion_guard is not None:report['local_motion']=self.motion_guard.report()
         if self.explorer.cfg.get('camera_route') in ('glide','adaptive'):
             report['selection_events']=self.explorer.selection_events
         if self.explorer.camera_coverage is not None:

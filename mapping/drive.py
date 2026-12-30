@@ -251,6 +251,7 @@ def drive(args):
     corners=GuardedDrive() if getattr(args,'guarded_corners',False) else None
     if corners and (not automatic or not sock or args.body_profile!='general_fast'):
         raise ValueError('Guarded corners require the fast autonomous simulation bridge')
+    max_age=.24 if getattr(args,'tight_lockstep',False) else .40
     auto_velocity, auto_stamp = ZERO, -np.inf
     acknowledged_stamp = 0.
     done = False
@@ -334,7 +335,7 @@ def drive(args):
                 elif t < 8.: cmd = (0., 0., .45)
                 else: cmd = ZERO
                 if t >= 10.: break
-            if args.explore and automatic and started is not None and d.time-auto_stamp>.40:
+            if args.explore and automatic and started is not None and d.time-auto_stamp>max_age:
                 # Lockstep back-pressure: planning may take longer than a simulated scan.
                 # Do not advance physics indefinitely on stale commands or flood the ROS queue.
                 if win:
@@ -402,6 +403,7 @@ def drive(args):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--tight-lockstep',action='store_true')
     parser.add_argument('--sim-traffic',choices=('cross','block'),help='simulator-only moving obstacle')
     parser.add_argument('--sim-layout',choices=('office','islands','oblique'))
     parser.add_argument('--layout-receipt')

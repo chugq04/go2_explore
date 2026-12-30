@@ -322,6 +322,10 @@ def run(args):
             config['camera_route']='glide' if args.camera_route=='rows' else args.camera_route
             if args.camera_route=='rows':config['row_sweeps']=True
             elif args.camera_route=='adaptive':config['row_sweeps']=False
+        if getattr(args,'local_navigation',False):
+            if config.get('camera_route')!='adaptive' or config.get('body_envelope')!='general_fast':
+                raise ValueError('--local-navigation requires --fast --camera-route adaptive')
+            config['local_navigation']=True
         if args.duration is not None: config['max_duration_s']=args.duration
         node=ExplorationMapping(sock,folder,config,
                                 exit_on_finish=args.exit_on_finish or args.headless or args.demo)
@@ -361,6 +365,7 @@ def run(args):
         if args.unpaced: command.append('--unpaced')
         if args.explore: command+=['--explore','--body-profile',config.get('body_envelope','rectangular')]
         if args.explore and config.get('camera_route') in ('flow','glide','adaptive'):command.append('--guarded-corners')
+        if args.explore and config.get('local_navigation'):command.append('--tight-lockstep')
         sim = launch('sim', command, env=env, pass_fds=(child.fileno(),))
         child.close()
         buf = bytearray()
@@ -432,6 +437,7 @@ if __name__ == '__main__':
     parser.add_argument('--stride',type=int,choices=[1,3,5],default=3,help='keep every Nth ray; 1 = full template')
     parser.add_argument('--explore',action='store_true',help='sensor-only autonomous exploration; T toggles manual mode')
     parser.add_argument('--exploration-config',default=str(ROOT/'exploration/config.json'))
+    parser.add_argument('--local-navigation',action='store_true',help='sensor-only local avoidance on the fast adaptive route')
     parser.add_argument('--sim-traffic',choices=('cross','block'),help='simulator-only moving obstacle')
     parser.add_argument('--sim-layout',choices=('office','islands','oblique'),help='MuJoCo test fixture, passed only to the simulator')
     parser.add_argument('--camera-route',choices=('local','closed','roof','lanes','flow','glide','adaptive','rows'),
