@@ -223,17 +223,24 @@ def departure_pivot(e,target,budget=2.):
     ranked=sorted(choices,reverse=True)[:5]
     # Rejoin the original viewing leg as soon as a full turn is possible.
     # Force the intermediate vertex: a straight shortcut loses its reserve.
-    for merit,(a,pivot,_) in ranked:
-        if time.perf_counter()>=deadline:
-            return [],dict(reason='departure_search_budget')
-        yaw=pivot[2]
-        q=(*np.add(a[:2],m.radius*np.array([math.cos(yaw),math.sin(yaw)])),yaw)
-        if not pivot_safe(e,q):
+    # A single ring can fall between two turning regions. Sample either
+    # side of it along each measured lane. Reserve time for a safe fallback.
+    for scale in (1.,.85,1.15,1.3,1.5):
+        distance=scale*m.radius
+        if distance>length or time.perf_counter()>=deadline-.2*budget:
             continue
-        tail,_=verify_guide(q,target,[q[:2],target[:2]],e.valid,allow_reverse=False)
-        if tail and reserve(e,[a,pivot,*tail]):
-            return [a,pivot,*tail],dict(search_space='local_reconnection',reason='clear',
-                                        departure_refuge=list(q),escape_checks=0,merit=merit)
+        for merit,(a,pivot,_) in ranked:
+            if time.perf_counter()>=deadline-.2*budget:
+                break
+            yaw=pivot[2]
+            q=(*np.add(a[:2],distance*np.array([math.cos(yaw),math.sin(yaw)])),yaw)
+            if not pivot_safe(e,q):
+                continue
+            tail,_=verify_guide(q,target,[q[:2],target[:2]],e.valid,allow_reverse=False)
+            if tail and reserve(e,[a,pivot,*tail]) and time.perf_counter()<deadline:
+                return [a,pivot,*tail],dict(search_space='local_reconnection',reason='clear',
+                                            departure_refuge=list(q),escape_checks=0,merit=merit,
+                                            refuge_distance_m=distance)
     for merit,path in ranked:
         if time.perf_counter()>=deadline:
             return [],dict(reason='departure_search_budget')

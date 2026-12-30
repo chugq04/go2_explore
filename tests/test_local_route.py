@@ -252,3 +252,18 @@ class DepartureSurvey(unittest.TestCase):
         e._moving_until=e.now-1.
         m.hits[tuple(m.world_to_grid([.93,0.,.22]))]=1
         self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
+
+    def test_unavailable_first_ring_still_reconnects_on_another_verified_pivot(self):
+        from unittest.mock import patch
+        from exploration.local_route import departure_pivot, pivot_safe
+        e=self.launch(signs=(1,))
+        def constrained(e,q):
+            distance=np.linalg.norm(q[:2]-e.pose[:2])
+            return abs(distance-e.map.radius)>.01 and pivot_safe(e,q)
+        with patch('exploration.local_route.pivot_safe',side_effect=constrained):
+            path,info=departure_pivot(e,tuple(e.goal))
+        self.assertEqual(info.get('search_space'),'local_reconnection',info)
+        self.assertNotAlmostEqual(info['refuge_distance_m'],e.map.radius)
+        self.assertTrue(pivot_safe(e,path[2]))
+        self.assertTrue(reserve(e,path))
+        np.testing.assert_allclose(path[-1],e.goal)
