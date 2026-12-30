@@ -6,14 +6,22 @@ from pathlib import Path
 import shlex
 import numpy as np
 
-from local_trial import ROOT
-from dwell import measure
-from flow_study import motion
-from verify_local_trials import verify
+def check_applied_commands(commands, sim_s, enabled):
+    """Require the simulator's complete 10 Hz stream, including stops and return."""
+    commands=np.asarray(commands,dtype=float)
+    if (commands.ndim!=2 or commands.shape[1]!=4 or not len(commands)
+            or not np.isfinite(commands).all() or not np.isfinite(sim_s)
+            or not np.allclose(commands[:,0],np.arange(1,len(commands)+1)/10.,rtol=0.,atol=1.e-5)
+            or len(commands)!=int(np.floor(sim_s*10+1.e-6))):
+        raise ValueError('Missing or invalid 10 Hz physical command samples')
+    side=commands[commands[:,2]!=0.]
+    if len(side) and not (enabled and np.all(abs(side[:,2])==.15) and np.all(side[:,[1,3]]==0.)):
+        raise ValueError('Unqualified side command')
 
 
 def read(folder,gui=True):
     """No inference of success from a command line or an unfinished GUI."""
+    from verify_local_trials import verify
     if not __debug__:
         raise ValueError('Evidence verification requires assertions')
     row=json.loads((folder/('gui_trial.json' if gui else 'local_trial.json')).read_text())
@@ -23,6 +31,8 @@ def read(folder,gui=True):
     cmd=shlex.split((folder/'command.txt').read_text())
     physics=report['physics_evaluation']
     perf=physics['performance']
+    check_applied_commands(report['applied_command_samples'],row['sim_s'],
+                           report['config'].get('lateral_observation',False))
     if (int(cmd[cmd.index('--stride')+1])!=row['stride'] or physics['steps']<=0
             or abs(perf['sim_s']-row['sim_s'])>.01
             or ('--lateral-observation' in cmd)!=bool(report['config'].get('lateral_observation'))):
@@ -82,6 +92,8 @@ def lateral_evidence(goals,commands,track,rows,until):
 
 
 def summarize(folder,gui=True):
+    from dwell import measure
+    from flow_study import motion
     row,verified,r=read(folder,gui)
     with np.load(folder/'exploration_map.npz') as z:
         track=z['trajectory']
@@ -93,13 +105,10 @@ def summarize(folder,gui=True):
     dist=np.linalg.norm(pose[:,1:3]-r['return_home']['home'][:2],axis=1)
     times={str(k):float(pose[dist>=k,0][0]) if (dist>=k).any() else None for k in range(1,5)}
     side=commands[(commands[:,0]<end) & (abs(commands[:,2])>1.e-8)]
-    if len(side) and not (np.all(abs(side[:,2])==.15) and np.all(side[:,[1,3]]==0.)
-                          and r['config'].get('lateral_observation')):
-        raise ValueError('Unqualified side command')
     rows=[json.loads(line) for line in (folder/'mission.jsonl').read_text().splitlines()]
     summary=dict(run=folder.name,version=row['commit'],paced_gui=gui,layout=row['layout'],
         stride=row['stride'],budget_s=row['budget_s'],sim_s=row['sim_s'],steps=r['physics_evaluation']['steps'],
-        render_p95_ms=perf['render_p95_ms'],real_time_factor=perf['real_time_factor'],
+        wall_s=perf['wall_s'],render_p95_ms=perf['render_p95_ms'],real_time_factor=perf['real_time_factor'],
         lateral_enabled=bool(r['config'].get('lateral_observation')),applied_side_samples=len(side),
         lateral_goals=lateral_evidence(r['goals'],commands,track,rows,end),
         first_m_s=times,departure_time_s=end,trigger=row['trigger'],state=row['state'],
@@ -118,6 +127,7 @@ def summarize(folder,gui=True):
 
 
 def plot(runs,output):
+    from local_trial import ROOT
     os.environ.setdefault('MPLCONFIGDIR',str(ROOT/'mapping_output'/'mpl'))
     import matplotlib
     matplotlib.use('Agg')

@@ -118,3 +118,23 @@ class Dwell(unittest.TestCase):
                 (root/name).mkdir()
                 (root/name/kind).write_text('{"commit":"new"}')
             self.assertEqual(revision_folders([root],'new','gui_trial.json'),[root/'desk'])
+
+
+class AppliedMotion(unittest.TestCase):
+    def test_require_contiguous_physical_samples_from_start_to_exit(self):
+        from tests.departure_study import check_applied_commands
+        commands=np.zeros((6,4))
+        commands[:,0]=np.arange(1,7)/10
+        check_applied_commands(commands,.68,False)
+        for k in (0,3,5):
+            with self.assertRaises(ValueError):
+                check_applied_commands(np.delete(commands,k,0),.6,False)
+
+    def test_reject_unauthorized_or_combined_side_commands(self):
+        from tests.departure_study import check_applied_commands
+        for sign in (-1,1):
+            check_applied_commands([[.1,0.,sign*.15,0.]],.1,True)
+        for cmd,enabled in [((0.,.15,0.),False),((.1,.15,0.),True),
+                            ((0.,-.15,.2),True),((0.,.1,0.),True)]:
+            with self.assertRaises(ValueError):
+                check_applied_commands([[.1,*cmd]],.1,enabled)

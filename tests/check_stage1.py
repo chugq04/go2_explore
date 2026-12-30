@@ -178,13 +178,15 @@ def review(folders):
                 steps=lateral_evidence(report['goals'],np.asarray(report['applied_command_samples']),
                     archive['trajectory'],[json.loads(s) for s in (folder/'mission.jsonl').read_text().splitlines()],
                     report['camera_at_return']['time_s'])
+            details.append(f"实际侧移 {sum(s['applied_samples']>0 for s in steps)} 次")
+            if any(s.get('drift_m',0.)>.08 or s.get('peak_yaw_rad',0.)>.10 for s in steps):
+                issues.append('侧移跟踪偏差超出标定范围')
+            if any(s.get('result')=='reached' and not s['verified'] for s in steps):
+                issues.append('侧移到达缺少有效执行、位姿或新增相机证据')
             if not issues:
                 for sign in (-1,1):
                     if any(s['verified'] and np.sign(s['distance_m'])==sign for s in steps):
                         side[sign]+=1
-            details.append(f"实际侧移 {sum(s['applied_samples']>0 for s in steps)} 次")
-            if any(s.get('drift_m',0.)>.08 or s.get('peak_yaw_rad',0.)>.10 for s in steps):
-                issues.append('侧移跟踪偏差超出标定范围')
         settings_key = row['config_sha256'], row['scene_sha256']
         if row['body_sha256'] != envelope or settings.setdefault(case, settings_key) != settings_key:
             raise ValueError(f'{folder}: different envelope, configuration or scene')
