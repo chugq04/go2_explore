@@ -1,0 +1,50 @@
+import unittest
+import numpy as np
+
+from tests.check_stage1 import CASES, REPEATS, complete, encounter, home_ok
+
+
+class RegressionEvidence(unittest.TestCase):
+    def setUp(self):
+        self.row = dict(traffic='cross', actor=dict(trigger_s=1.), yield_s=[1.3])
+        self.evidence = dict(first_zero_sample_after_trigger_s=1.5,
+                             first_forward_sample_after_zero_s=4., return_started_s=12.)
+        self.track = np.array([[4., 0., 0., np.pi/2], [8., 0., .6, np.pi/2]])
+
+    def test_progress_along_resumed_heading(self):
+        self.assertFalse(encounter(self.row, self.evidence, self.track))
+        self.track[-1, 1:3] = [.6, 0.]
+        self.assertTrue(encounter(self.row, self.evidence, self.track))
+
+    def test_return_does_not_count_toward_recovery(self):
+        self.evidence['return_started_s'] = 7.
+        self.assertTrue(encounter(self.row, self.evidence, self.track))
+
+    def test_untriggered_or_unconfirmed_encounter(self):
+        self.row['actor']['trigger_s'] = None
+        self.assertTrue(encounter(self.row, self.evidence, self.track))
+        self.row['actor']['trigger_s'] = 1.
+        self.row['yield_s'] = []
+        self.assertTrue(encounter(self.row, self.evidence, self.track))
+
+    def test_no_resume_required_into_blocked_lane(self):
+        self.evidence['first_forward_sample_after_zero_s'] = None
+        self.assertTrue(encounter(self.row, self.evidence, self.track))
+        self.row['traffic'] = 'block'
+        self.assertFalse(encounter(self.row, self.evidence, self.track))
+
+    def test_arrival_requires_settling_evidence(self):
+        row = dict(home=True, home_error_m=.15)
+        home = dict(success=True, done=True, phase='succeeded', acceptance_radius_m=.15,
+                    required_stopped_s=.6, events=[dict(reason='home_reached_and_stopped')])
+        self.assertTrue(home_ok(row, home))
+        self.assertFalse(home_ok(dict(row, home_error_m=.151), home))
+        self.assertFalse(home_ok(row, dict(home, required_stopped_s=.59)))
+        self.assertFalse(home_ok(row, dict(home, events=[])))
+
+    def test_missing_case_and_failed_extra_run_both_prevent_approval(self):
+        passed = dict.fromkeys(CASES, REPEATS)
+        self.assertTrue(complete(passed, passed))
+        missing = {**passed, CASES[0]: 0}
+        self.assertFalse(complete(missing, missing))
+        self.assertFalse(complete(passed, {**passed, CASES[1]: REPEATS+1}))

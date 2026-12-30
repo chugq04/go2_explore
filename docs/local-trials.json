@@ -1494,5 +1494,86 @@
       "mission.jsonl": "8a1ca2e6e65caac2c1cc069f71f5cb3e70f823c74c2b4cc698600aed45f27689",
       "exploration_map.npz": "75a5f922d9dba9052315e6fc6b69e0ba3e26a3eee3aecf84e795c3e71a801957"
     }
+  },
+  {
+    "run": "20261230_201416_672510",
+    "commit": "e1ac122d1ac6ee592eca215a6ea67570ebe59601",
+    "layout": "office",
+    "traffic": null,
+    "stride": 3,
+    "local_navigation": true,
+    "config_sha256": "15ce9c8b7105fa92dba0f9224b0c28208b217c231ca5170bad59c3bb55c27ee5",
+    "scene_sha256": "dddb0d3452e81063a5e6aab43af18e4ce6e701582cdbed72d1a1c8cc96b47d38",
+    "body_sha256": "830a471c5cb9278dddd9ae04f4d2439d1101b6f65ce32ecc861b1a867a8b6db7",
+    "mujoco": "3.2.3",
+    "budget_s": 240.0,
+    "sim_s": 253.4,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "certified": false,
+    "home": true,
+    "home_error_m": 0.11582928449160994,
+    "home_failure": null,
+    "contacts": [],
+    "fell": false,
+    "actor": null,
+    "LIO_length_m": 26.998059520416952,
+    "opposite_m": 0.2,
+    "pivot_s": 119.50000000000003,
+    "zero_s": 6.69799999999999,
+    "mixed_s": 13.300000000000011,
+    "reverse": false,
+    "cruise_mps": 0.49982149082189276,
+    "cruise_windows": 8,
+    "turn_reversals": 5,
+    "missing": {
+      "floor": 1365,
+      "low_roof_floor": 454,
+      "nonfloor": 11963
+    },
+    "unknown_geometry": 19576,
+    "boundary": true,
+    "camera_frames": {
+      "processed": 1256,
+      "dropped": 0,
+      "pending": 4,
+      "pose_source": "FAST_LIO_exact_or_bracketed_SE3_interpolation_max_120ms"
+    },
+    "camera_masked": 0,
+    "decisions": {
+      "clear": 2512
+    },
+    "moving_s": [],
+    "yield_s": [],
+    "transient": {
+      "registered": 0,
+      "pending": 0,
+      "cleared_count": 0
+    },
+    "repairs": [
+      {
+        "t": 187.49800000000002,
+        "target": [
+          -0.17209697006660718,
+          -0.01971067917618008,
+          -1.4420697663963746
+        ],
+        "reason": "tracking"
+      }
+    ],
+    "repair_results": {
+      "LOCAL_RESELECT": 1
+    },
+    "worker_error": null,
+    "receipt_sha256": {
+      "launch.json": "5222bc1d0043b5516482a30f1c2cf09b274159b248857b0ad10a20986a24921f",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "exploration.json": "9ef201dcabb7a0f8b228fc9be9ff501182912ae8a572bedba86ac822c246288a",
+      "camera_coverage.npz": "dfbb17f4860e919f4340395fdc95faa09b051fe960f9e87986c70b6e3662a7b0",
+      "camera_targets.npz": "a5bca38fca245de8a56a82a5cac1f3946aea78c275082015953ad4e93b041761",
+      "view_evidence.npz": "20152aedf68e1e79467e965808f1a500a2b37c62b8a744a3afa517afe557553e",
+      "mission.jsonl": "d7c358914313df4d1c84e13098686c2729c3539e26dd569d57418860a6d9e836",
+      "exploration_map.npz": "2e54effcef9ea3081073d74ce045a4527d61e93f599043829f2e097c61d515d4"
+    }
   }
 ]

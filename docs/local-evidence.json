@@ -430,5 +430,29 @@
       "camera_at_return.npz": "54d981eacabc07862df445b982ddb27489ad07248feeff8739caca02490c043b",
       "targets_at_return.npz": "13881c0720455e25bf240c87b45ff9c02d14c15cfa732010921b4b295c371ad5"
     }
+  },
+  {
+    "run": "20261230_201416_672510",
+    "zero_one_two_frames": {
+      "floor": [
+        1129,
+        120,
+        116
+      ],
+      "nonfloor": [
+        11121,
+        439,
+        403
+      ]
+    },
+    "peak_displacement_m": 7.966247681166504,
+    "first_zero_sample_after_trigger_s": null,
+    "first_forward_sample_after_zero_s": null,
+    "return_started_s": 242.098,
+    "return_attempts": 1,
+    "evidence_sha256": {
+      "camera_at_return.npz": "8b2ffd4f9d8d6ced6ec645e076b6efd8c48677fe436298cbcced1ce1c9414a81",
+      "targets_at_return.npz": "8bf5b873daea76ed2a21b87362be325f7305ef2cda8d9433c27f6e3ae2a782f1"
+    }
   }
 ]

@@ -2,6 +2,8 @@
 
 ## 自主视觉覆盖探索实验
 
+**[七阶段验收标准与当前进度](docs/ACCEPTANCE.md)**　目前在第一阶段验收。已加入 [固定场景回归检查](tests/check_stage1.py)，单独检查局部导航和保护返航。完整任务仍需相机全覆盖及正常返航停稳。
+
 开发分支 `feature/local-navigation` 在原有相机任务上新增行人跟踪、局部制动和路径修复。基线为 `go2-v0.1-adaptive`。详见 [实验记录、已知失败及回退](docs/ITERATIONS.md)、[行人对照图](docs/encounters.png) 与 [MuJoCo 试验摘要](docs/local-trials.json)。这些试验尚未达到视觉全覆盖。下方的键盘模式介绍仅适用于手动建图。
 
 ```bash
@@ -10,7 +12,7 @@ OFFICE_DOMAIN_ID=210 bash start_camera_coverage.sh --fast --camera-route adaptiv
 
 带行人代理的演示可加 `--sim-traffic cross --stride 1`。全采样有较大计算开销。去掉 `--local-navigation` 可以运行原有控制策略。首次运行自动构建 ROS 2 工作区，请使用空闲域。仿真达到保护预算时会尝试返航，`PARTIAL_UNRESOLVED` 表示覆盖仍未达标。持续占道试验中曾出现无法绕行或返航的情况，局部模块仅在仿真中验证。
 
-![办公室实测轨迹和相机地面缺口](docs/office-local.png)
+![v0.6 办公室实测轨迹和相机地面缺口](docs/office-v06.png)
 
 ## 原办公室场景与手动建图
 
