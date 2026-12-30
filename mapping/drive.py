@@ -33,14 +33,42 @@ def constrain_command(command,profile):
 
 
 class GuardedDrive:
-    """Second interlock for the two calibrated *autonomous* arc commands."""
-    def __init__(self):
+    """Independent command interlock for calibrated autonomous primitives."""
+    def __init__(self,lateral=False):
+        self.lateral=lateral
+        self.idle=None
+        self.side=None
+        self.last_side=-math.inf
         self.slow_since=None
         self.last_arc=-math.inf
         self.w=0.
 
     def command(self,cmd,now):
         v,y,w=cmd
+        if self.lateral:
+            if y:
+                self.slow_since=None
+                self.w=0.
+                if v or w or abs(y)!=.15:
+                    self.side=self.idle=None
+                    return ZERO
+                if self.side is None:
+                    if self.idle is None or now-self.idle<.8:
+                        return ZERO
+                    self.side=(now,y)
+                start,sign=self.side
+                self.idle=None
+                if y!=sign or now-start>=4.5:
+                    self.side=None
+                    return ZERO
+                self.last_side=now
+                return cmd
+            self.side=None
+            if not (v or w):
+                if self.idle is None:self.idle=now
+            else:
+                self.idle=None
+                if now-self.last_side<.8:return ZERO
         if w and (v or y):
             ready=self.slow_since is not None and now-self.slow_since>=.40
             same=self.w==w and now-self.last_arc<=.03
@@ -248,7 +276,10 @@ def drive(args):
     deadline = time.monotonic()
     incoming = bytearray()
     automatic = args.explore
-    corners=GuardedDrive() if getattr(args,'guarded_corners',False) else None
+    lateral=getattr(args,'lateral_observation',False)
+    corners=GuardedDrive(lateral) if getattr(args,'guarded_corners',False) else None
+    if lateral and (not corners or not args.tight_lockstep):
+        raise ValueError('Lateral observations require guarded local navigation')
     if corners and (not automatic or not sock or args.body_profile!='general_fast'):
         raise ValueError('Guarded corners require the fast autonomous simulation bridge')
     max_age=.24 if getattr(args,'tight_lockstep',False) else .40
@@ -318,7 +349,7 @@ def drive(args):
                     fresh=auto_velocity if 0<=age<=.45 else ZERO
                     cmd = corners.command(fresh,d.time) if corners else constrain_command(fresh,args.body_profile)
                 elif corners:
-                    corners=GuardedDrive()
+                    corners=GuardedDrive(lateral)
                 if done: break
             if win and win.save:
                 win.save = False
@@ -415,6 +446,7 @@ if __name__ == '__main__':
     parser.add_argument('--explore',action='store_true',help='accept guarded simulation-only velocity from the local bridge')
     parser.add_argument('--body-profile',choices=['rectangular','general_slow','low_speed_straight','general_cruise','general_fast'],default='rectangular')
     parser.add_argument('--guarded-corners',action='store_true')
+    parser.add_argument('--lateral-observation',action='store_true')
     parser.add_argument('--camera-columns',type=int,default=None,help='camera ray columns (default env GO2_CAMERA_COLUMNS or 80)')
     parser.add_argument('--camera-rows',type=int,default=None,help='camera ray rows (default env GO2_CAMERA_ROWS or 60)')
     parser.add_argument('--camera-hz',type=float,default=None,help='camera capture rate (default env GO2_CAMERA_HZ or 5)')

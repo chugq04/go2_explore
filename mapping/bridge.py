@@ -326,6 +326,10 @@ def run(args):
             if config.get('camera_route')!='adaptive' or config.get('body_envelope')!='general_fast':
                 raise ValueError('--local-navigation requires --fast --camera-route adaptive')
             config['local_navigation']=True
+        if args.lateral_observation:
+            if not config.get('local_navigation'):
+                raise ValueError('--lateral-observation requires --local-navigation')
+            config['lateral_observation']=True
         if args.duration is not None: config['max_duration_s']=args.duration
         node=ExplorationMapping(sock,folder,config,
                                 run_options=dict(stride=args.stride,headless=args.headless,
@@ -369,6 +373,7 @@ def run(args):
         if args.explore: command+=['--explore','--body-profile',config.get('body_envelope','rectangular')]
         if args.explore and config.get('camera_route') in ('flow','glide','adaptive'):command.append('--guarded-corners')
         if args.explore and config.get('local_navigation'):command.append('--tight-lockstep')
+        if args.explore and config.get('lateral_observation'):command.append('--lateral-observation')
         sim = launch('sim', command, env=env, pass_fds=(child.fileno(),))
         child.close()
         buf = bytearray()
@@ -441,6 +446,7 @@ if __name__ == '__main__':
     parser.add_argument('--explore',action='store_true',help='sensor-only autonomous exploration; T toggles manual mode')
     parser.add_argument('--exploration-config',default=str(ROOT/'exploration/config.json'))
     parser.add_argument('--local-navigation',action='store_true',help='sensor-only local avoidance on the fast adaptive route')
+    parser.add_argument('--lateral-observation',action='store_true',help='allow guarded lateral camera steps with local navigation')
     parser.add_argument('--sim-traffic',choices=('cross','block'),help='simulator-only moving obstacle')
     parser.add_argument('--sim-layout',choices=('office','islands','oblique'),help='MuJoCo test fixture, passed only to the simulator')
     parser.add_argument('--camera-route',choices=('local','closed','roof','lanes','flow','glide','adaptive','rows'),

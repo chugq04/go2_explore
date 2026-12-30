@@ -137,6 +137,10 @@ class Explorer:
         self._selection_mode='normal'
         self._prefetched_result=None
         self.corners=None
+        self.last_lateral=-math.inf
+        if self.cfg.get('lateral_observation'):
+            from .lateral import qualify
+            qualify(self)
         if self.cfg.get('camera_route') in ('flow','glide','adaptive'):
             from .curve import Corners
             self.corners=Corners(self)
@@ -551,6 +555,7 @@ class Explorer:
             adaptive_feasible=result.get('selection',{}).get('adaptive_feasible'),
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
+            lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
             portal_scan=result.get('selection',{}).get('portal_scan'),
@@ -575,6 +580,13 @@ class Explorer:
         if (np.linalg.norm(old[:2]-self.pose[:2])>.25 or abs(wrap(old[2]-self.pose[2]))>.30):
             self.selection_stats['status']='STALE_START_REPLAN';return False
         if len(path)<2:return False
+        lateral=result['info'].get('lateral')
+        if lateral is not None:
+            from .lateral import recheck
+            path=recheck(self,lateral)
+            if not path:
+                self.selection_stats['status']='LATERAL_VIEW_LOST'
+                return False
         if self.cfg.get('corridor_sweeps',False) and math.dist(path[-1][:2],self.pose[:2])<.18 and abs(wrap(path[-1][2]-self.pose[2]))<.22:
             self.selection_stats['status']='ALREADY_VISITED';return False
         if aisle.enabled(self) and not result['info'].get('portal'):
@@ -667,7 +679,8 @@ class Explorer:
         # against the latest map before replacing the current path.
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):
             self.selection_stats['status']='LATEST_MAP_RECHECK_FAILED';return False
-        if result['info'].get('search_space') in ('local_reconnection','departure_pivot'):
+        if (result['info'].get('search_space') in ('local_reconnection','departure_pivot')
+                or result['info'].get('local_bypass')):
             from .local_route import reserve
             from .home_field import pivot_safe
             refuge=result['info'].get('departure_refuge')
@@ -685,7 +698,7 @@ class Explorer:
             if not reserve(self,path):
                 self.selection_stats['status']='ADAPTIVE_RESERVE_LOST'
                 return False
-        if self.camera_coverage is not None:
+        if self.camera_coverage is not None and lateral is None:
             # The controller may require more stopping distance than the first
             # short search primitive. Reject before committing a phantom goal.
             from copy import copy
@@ -698,6 +711,9 @@ class Explorer:
                 return False
         refuge_index=2 if result['info'].get('departure_refuge') is not None else None
         self.follower.set_path(path,refuge_index=refuge_index)
+        if lateral is not None:
+            self.last_lateral=self.now
+            self.corners.slow_since=None
         self.goal=np.array(path[-1]);self.goal_since=self.now
         self._route_epoch+=1
         if result['info'].get('residual_view'):
@@ -749,6 +765,7 @@ class Explorer:
         return accepted
 
     def _maybe_prefetch(self):
+        if self.last_plan_info.get('lateral'):return
         if not self.cfg.get('prefetch_next_view',False) or self.goal is None or self._selector is None:return
         if self._selector.pending or self._prefetched_result is not None or self.manual or self.fault:return
         if self.follower.reason!='tracking' or self.now-self._prefetch_started<.8:return
@@ -970,6 +987,19 @@ class Explorer:
                           or aisle.finishing_view(self) or adaptive_pass(self,clear))
                 from .branch_views import compare as compare_branch
                 proposal=initial_view(self,compare_branch(self,proposal))
+                if self.cfg.get('lateral_observation'):
+                    from .lateral import offer as lateral_offer
+                    proposal=lateral_offer(self,proposal)
+                if (proposal is None and self.cfg.get('local_navigation')
+                        and self.boundary_trusted and aisle.budget_left(self)>35.):
+                    # Try a two-segment continuation before reversing to scan.
+                    # Enforce a measured braking tail and a way back as well.
+                    from .visual_route import bypass
+                    from .local_route import reserve
+                    alternative=bypass(self,clear)
+                    if alternative and alternative[1]>0 and reserve(self,alternative[0]):
+                        proposal=alternative
+                        proposal[2]['local_bypass']=True
                 if proposal is None and self.boundary_trusted:
                     from .residual_views import face_home,offer
                     proposal=face_home(self) or offer(self,'no_fresh_leg')
@@ -1449,6 +1479,9 @@ class Explorer:
         try:
             if recovery_command is not None:cmd=recovery_command
             elif self.goal is None:cmd=(0.,0.,0.)
+            elif self.last_plan_info.get('lateral'):
+                from .lateral import command
+                cmd=command(self)
             elif self.corners is not None:cmd=self.corners.command(self)
             else:
                 cmd=self.follower.command(self.pose,self.valid,cruise_ok=self._open_straight)

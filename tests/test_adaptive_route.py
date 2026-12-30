@@ -39,6 +39,61 @@ def choose(e):
 
 
 class AdaptiveTests(unittest.TestCase):
+    def test_refine_between_rays_before_reversal(self):
+        for yaw,sign in ((.4,1),(-2.96,-1)):
+            e=fixture(yaw)
+            e.cfg['local_navigation']=True
+            opening=wrap(yaw+sign*math.radians(10))
+            check=e.valid
+            def passage(a,b):
+                # Only translations on the oblique axis or the reverse
+                # coarse axis are possible in this synthetic corridor.
+                axis=min(abs(math.sin(b[2]-opening)),abs(math.sin(b[2]-yaw)))
+                if math.dist(a[:2],b[:2])>.01 and (axis>.01 or
+                        (math.dist(a[:2],e.pose[:2])<.01 and abs(wrap(b[2]-yaw))<.01)):
+                    return False
+                return check(a,b)
+            with patch.object(e,'valid',side_effect=passage):
+                path,gain,info=choose(e)
+                self.assertTrue(info['refined_heading'])
+                self.assertAlmostEqual(wrap(path[-1][2]-opening),0.)
+                self.assertGreater(gain,0.)
+                self.assertTrue(route.reserve(e,path))
+                self.assertTrue(forward(path))
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_refine_requires_gain_and_safe_travel(self):
+        for why in ('unknown','unsupported','no_gain'):
+            e=fixture()
+            e.cfg['local_navigation']=True
+            if why=='unknown':
+                e.map.free.fill(0)
+            elif why=='unsupported':
+                e.map.support_hits.fill(0)
+                e.map._support_cache=None
+            else:
+                e.camera_objective.targets.fill(False)
+            e.grid=e.map.query_2d()
+            self.assertIsNone(choose(e),why)
+            self.assertFalse(e.selection_stats['refine_selected'])
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_prefetched_reversal_waits_for_current_measurements(self):
+        e=fixture(2.9)
+        e.cfg['local_navigation']=True
+        path=[tuple(e.pose),(*e.pose[:2],wrap(e.pose[2]+2.6))]
+        info=dict(search_space='residual_camera_sweep',residual_view=dict(trigger='no_fresh_leg'))
+        e._prefetched_result=dict(result(e,path,'prefetch'),info=info)
+        self.assertFalse(e._consume_prefetch())
+        self.assertIsNone(e._prefetched_result)
+        self.assertIsNone(e.goal)
+        self.assertEqual(e.selection_events[-1]['status'],'RECHECK_FORWARD_AT_ARRIVAL')
+        self.assertEqual(e.selection_events[-1]['residual_trigger'],'no_fresh_leg')
+        # A new search can still authorize the exact same useful sweep.
+        with patch('exploration.residual_views.fresh',return_value=True):
+            self.assertTrue(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertFalse(e.camera_coverage.records)
+
     def test_no_row_dependency_or_votes_in_worker(self):
         e=fixture(.03871233,10.)
         original=e.camera_objective.targets.copy()

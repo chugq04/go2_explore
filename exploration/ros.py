@@ -1,5 +1,6 @@
 """ROS2 extension of keyboard mapping. Consumes only FAST-LIO estimates and point clouds."""
 import json
+import math
 import hashlib
 import numpy as np
 from scipy.spatial.transform import Rotation
@@ -54,6 +55,8 @@ class ExplorationMapping(Mapping):
             from .local_motion import MotionGuard
             self.motion_guard=MotionGuard()
             files.extend(['exploration/local_motion.py','exploration/transient.py','exploration/local_route.py'])
+            if config.get('lateral_observation'):
+                files.extend(['exploration/lateral.py','exploration/lateral_profile.json'])
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}
         (folder/'launch.json').write_text(json.dumps(dict(config=config,source_hashes=self.source_hashes,
             exit_on_finish=bool(exit_on_finish),hardware_connection=False,
@@ -283,7 +286,7 @@ class ExplorationMapping(Mapping):
         if objective.gaps is not None and e.boundary_trusted and self.home_control is None:
             missing=((np.argwhere(objective.gaps)+objective.origin+.5)*ledger.resolution).round(3)
         msg=dict(floor_gap=self.gap,missing_floor=missing,boundary=e.boundary_result.report() if e.boundary_result else None,points=points.astype(float).round(5),world_points=world.round(4),K=RIG['K'],resolution=RIG['resolution'],
-                 confirmed=ledger.seen(world),stamp=t,speed=self.applied_commands[-1][1] if self.applied_commands else 0.,
+                 confirmed=ledger.seen(world),stamp=t,speed=math.hypot(*self.applied_commands[-1][1:3]) if self.applied_commands else 0.,
                  distance_home=float(np.linalg.norm(e.pose[:2]-e.start[:2])),phase=phase,confirmed_cells=self.last_camera_count,
                  trajectory=trajectory.round(3),pose=e.pose,home=e.start[:2],surfaces=xy.round(3),reason=e.last_reason)
         self.camera_pub.publish(String(data=json.dumps(msg,default=json_value,separators=(',',':'))))

@@ -244,6 +244,8 @@ class Corners:
             cmd=f.command(e.pose,e.valid,cruise_ok=lambda p:e.now>=self.cool_until and e._open_straight(p))
             if f.reason=='arrived' and e._prefetched_result is not None and e._consume_prefetch():
                 f.brake_offset=0.
+                if e.last_plan_info.get('lateral'):
+                    return ZERO  # Dedicated side-step controller after settling.
                 cmd=f.command(e.pose,e.valid,cruise_ok=lambda p:e.now>=self.cool_until and e._open_straight(p))
         if cmd==(.15,0.,0.):
             if self.slow_since is None:

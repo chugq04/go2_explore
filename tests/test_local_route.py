@@ -207,6 +207,20 @@ class DepartureSurvey(unittest.TestCase):
         self.assertEqual(guard_departure(e,(.15,0.,0.)),(0.,0.,0.))
         self.assertFalse(e.last_plan_info['departure_survey']['verified'])
 
+    def test_refuge_speed_uses_slow_sweep_until_out_of_departure_guard(self):
+        from exploration.local_route import guard_departure
+        e=self.launch(signs=())
+        e.last_plan_info.update(departure_refuge=[.72,0.,0.],escape_checks=0)
+        e.max_displacement=e.start_region.radius+e.map.radius
+        cmd=e.follower.command(e.pose,e.valid,cruise_ok=e._open_straight)
+        self.assertEqual(cmd,(.15,0.,0.))
+        self.assertEqual(guard_departure(e,cmd),cmd)
+        e.max_displacement+=.01
+        self.assertEqual(e.follower.command(e.pose,e.valid,cruise_ok=e._open_straight),(.5,0.,0.))
+        e.max_displacement=0.
+        e.map.hits[tuple(e.map.world_to_grid([.08,0.,.3]))]=1
+        self.assertEqual(e.follower.command(e.pose,e.valid,cruise_ok=e._open_straight),(0.,0.,0.))
+
     def test_stopping_distance_and_replan_do_not_bypass_pivot(self):
         from exploration.local_route import guard_departure
         for velocity,distance in ((.15,.168),(.25,.3),(.5,.8)):

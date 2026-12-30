@@ -148,13 +148,14 @@ class MotionGuard:
         return keep
 
     def conflict(self,e,cmd):
-        v,_,w = cmd
+        v,vy,w = cmd
         # Circumscribed 3-D envelope projection is deliberately conservative.
         # Include the approach to rest, sample interval and localization lag.
         times = np.arange(0.,1.81,.10)
         yaw = e.pose[2]
         if abs(w) < 1e-8:
-            path = e.pose[:2] + (times*v)[:,None]*[math.cos(yaw),math.sin(yaw)]
+            c,s=math.cos(yaw),math.sin(yaw)
+            path = e.pose[:2] + times[:,None]*[v*c-vy*s,v*s+vy*c]
         else:
             angle = yaw+w*times
             path = e.pose[:2]+v/w*np.column_stack((
@@ -164,7 +165,7 @@ class MotionGuard:
                 continue
             centre = a.x[:2]+times[:,None]*a.x[2:]
             speed = np.linalg.norm(a.x[2:])
-            margin = (.07 + .11*times + .05*(abs(v)+speed)
+            margin = (.07 + .11*times + .05*(math.hypot(v,vy)+speed)
                       + 2.*math.sqrt(max(0.,np.trace(a.P[:2,:2]))) + (a.time-a.last)*.5)
             distance = np.linalg.norm(path-centre,axis=1)
             if (distance <= e.map.radius + a.radius + margin).any():
@@ -199,6 +200,9 @@ class MotionGuard:
                     e._moving_until = t+2.8
         if state == 'clear' and t < self.hold_until:
             state,result = 'hold',ZERO
+        if cmd[1] and self.restart is not None:
+            # A side step cannot spend a pending forward restart proof.
+            if state=='clear':state,result='recheck',ZERO
         if state == 'clear' and self.restart is not None and cmd[0]>0.:
             # A disappearing track is not a clear lane. Recheck more than
             # the minimum slow stop before walking into a possible cul-de-sac.
@@ -257,6 +261,8 @@ class MotionGuard:
         self.status = state
         self.counts[state] = self.counts.get(state,0)+1
         if result != tuple(cmd):
+            if cmd[1] and getattr(e,'last_plan_info',{}).get('lateral'):
+                e.last_plan_info['lateral'].update(end_s=t,result='motion_veto')
             e.last_reason = 'local_'+state
             e.last_command = np.asarray(result)
             if e.corners is not None:
