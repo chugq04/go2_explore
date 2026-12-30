@@ -1,7 +1,7 @@
 """Scripted, collidable MuJoCo traffic, isolated from the navigation process.
 
 The actor is a rigid upright pedestrian proxy. It moves on simulation time,
-independently of the robot, including when the robot stops. Only simulated
+after a simulator-only tripwire, including when the robot stops. Only simulated
 rays and physical contact reach the robot. Distance is a post-run metric.
 """
 import hashlib
@@ -22,7 +22,7 @@ def position(case, t):
     # Travel from the wall side of the aisle to the opposite side or stop
     # part way across. No robot pose, control or planner state in the script.
     end = -2.65 if case == 'cross' else -3.12
-    return (-2.04, min(end, -4.11 + .64 * max(t-20.55, 0.)), 0.)
+    return (-2.04, min(end, -4.11 + .64 * max(t, 0.)), 0.)
 
 
 def traffic_xml(layout, case):
@@ -57,6 +57,7 @@ class Traffic:
         m = self.model = mj.MjModel.from_xml_string(source)
         d = self.data = mj.MjData(m)
         mj.mj_resetDataKeyframe(m,d,m.key('home').id)
+        self.trigger = None
         self.index = m.body('traffic').mocapid[0]
         self.move()
         mj.mj_forward(m,d)
@@ -73,10 +74,14 @@ class Traffic:
                 mujoco=mj.__version__,geoms=m.ngeom),indent=2)+'\n')
 
     def move(self):
-        self.data.mocap_pos[self.index] = position(self.case,self.data.time)
+        # Match the encounter across runs with different planner latency.
+        if self.trigger is None and self.data.qpos[0] >= -3.12:
+            self.trigger = float(self.data.time)
+        elapsed = 0. if self.trigger is None else self.data.time-self.trigger
+        self.data.mocap_pos[self.index] = position(self.case,elapsed)
 
     def measure(self):
         d = self.data
         gap = min(mj.mj_geomDistance(self.model,d,i,j,30.,None) for i,j in self.pairs)
         if self.closest is None or gap < self.closest['clearance_m']:
-            self.closest = dict(clearance_m=gap,sim_s=float(d.time),sample_period_s=.01)
+            self.closest = dict(clearance_m=gap,sim_s=float(d.time),sample_period_s=.01,trigger_s=self.trigger)

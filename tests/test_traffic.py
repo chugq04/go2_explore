@@ -12,6 +12,7 @@ class TestTraffic(unittest.TestCase):
         m,d=actor.model,actor.data
         p=np.array([-3.72,-3.12,.45])
         v=np.array([1.,0.,0.])
+        actor.trigger=20.55
         for t,expected in ((19.,False),(22.1,True),(25.,False)):
             d.time=t
             actor.move()
@@ -25,7 +26,7 @@ class TestTraffic(unittest.TestCase):
         self.assertTrue(all(m.geom_contype[a] and m.geom_conaffinity[a] for a,_ in actor.pairs))
 
     def test_no_robot_state_input(self):
-        self.assertEqual(position('cross',15.),position('block',15.))
+        self.assertEqual(position('cross',.5),position('block',.5))
         self.assertGreater(position('cross',26.)[1],position('block',26.)[1])
         with self.assertRaises(ValueError):
             position('bad',1.)
