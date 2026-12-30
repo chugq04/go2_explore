@@ -143,7 +143,7 @@ def guard_departure(e,cmd):
         u=np.array([math.cos(yaw),math.sin(yaw)])
         back=wrap(yaw+math.pi)
         remaining=float(np.subtract(e.follower.path[e.follower.index][:2],q[:2])@u)
-        for gap in (m.radius*.5,m.radius,min(remaining,m.radius)):
+        for gap in dict.fromkeys((m.radius*.5,m.radius,min(remaining,1.5*m.radius))):
             if gap>remaining or gap<=0.:
                 continue
             end=(*np.add(q[:2],gap*u),yaw)
@@ -192,7 +192,10 @@ def departure_pivot(e,target):
         gap=np.linalg.norm(points-along[:,None]*unit,axis=1).min()
         pivot=(*a[:2],yaw)
         end=(*np.add(a[:2],length*unit),yaw)
-        if gap>=m.radius and clear_pivot_disk(e,end):
+        # A narrow interval between flanks may only admit forward escape.
+        # Rank by its width, then require an actual turn AND a checked way
+        # back. No intermediate turn is authorized by the ranking.
+        if clear_pivot_disk(e,end):
             choices.append((gap-.035*abs(offset),[a,pivot,end]))
     ranked=sorted(choices,reverse=True)[:5]
     # Rejoin the original viewing leg as soon as a full turn is possible.
