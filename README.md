@@ -1,5 +1,21 @@
 # Go2 办公室导航场景 · MuJoCo
 
+## 自主视觉覆盖探索实验
+
+开发分支 `feature/local-navigation` 在原有相机任务上新增行人跟踪、局部制动和路径修复。基线为 `go2-v0.1-adaptive`。详见 [实验记录、已知失败及回退](docs/ITERATIONS.md)、[行人对照图](docs/encounters.png) 与 [MuJoCo 试验摘要](docs/local-trials.json)。这些试验尚未达到视觉全覆盖。下方的键盘模式介绍仅适用于手动建图。
+
+```bash
+OFFICE_DOMAIN_ID=210 bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation
+```
+
+带行人代理的演示可加 `--sim-traffic cross --stride 1`。全采样有较大计算开销。去掉 `--local-navigation` 可以运行原有控制策略。首次运行自动构建 ROS 2 工作区，请使用空闲域。仿真达到保护预算时会尝试返航，`PARTIAL_UNRESOLVED` 表示覆盖仍未达标。持续占道试验中曾出现无法绕行或返航的情况，局部模块仅在仿真中验证。
+
+![办公室实测轨迹和相机地面缺口](docs/office-local.png)
+
+## 原办公室场景与手动建图
+
+下方历史记录中的 `previews/` 及部分 `tests/*_results/` 仅在原工作区保存。旧版雷达覆盖指标与当前相机首交点验收分开记录。
+
 按两张办公室截图近似建模。房间尺寸和遮挡区布局是推测值，不是测绘结果。工位旁只留两把椅子，位于北排长桌南侧的第 2、4 个工位，中间空出一个工位，对面不放椅子。门口和东墙边的三把等候椅、两排长桌、绿色隔板、桌下抽屉柜、显示器、墙柜和边桌不变。家具为固定障碍物，门为关闭状态，玻璃按不透明固体处理。
 
 ![参考机位、机器人及传感器](previews/overview.jpg)
