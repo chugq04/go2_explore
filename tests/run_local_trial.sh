@@ -30,5 +30,10 @@ bash start_camera_coverage.sh "${args[@]}" 2>&1 | tee "$log" || status=$?
 folder=$(sed -n 's/.* | logs: //p' "$log" | head -1)
 [[ -n "$folder" && -f "$folder/exploration.json" ]] || exit 1
 printf '%q ' bash start_camera_coverage.sh "${args[@]}" > "$folder/command.txt"
-/usr/bin/python3 -B tests/local_trial.py "$folder" "$ref" --stride "$stride" | tee "$folder/local_trial.json"
+# Publish a complete receipt atomically. A reviewer scanning the worktrees
+# while hashing is in progress must see a pending launch, never empty JSON.
+receipt=$(mktemp "$folder/.local_trial_XXXXXXXX")
+/usr/bin/python3 -B tests/local_trial.py "$folder" "$ref" --stride "$stride" > "$receipt"
+mv -- "$receipt" "$folder/local_trial.json"
+cat "$folder/local_trial.json"
 exit "$status"
