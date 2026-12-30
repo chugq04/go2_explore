@@ -83,3 +83,38 @@ class RegressionEvidence(unittest.TestCase):
         missing = {**passed, CASES[0]: 0}
         self.assertFalse(complete(missing, missing))
         self.assertFalse(complete(passed, {**passed, CASES[1]: REPEATS+1}))
+
+
+class Dwell(unittest.TestCase):
+    def test_spin_is_dwell_even_after_leaving_home(self):
+        from tests.dwell import measure
+        t=np.arange(0,50.01,.1)
+        track=np.column_stack((t,np.minimum(.5*t,5.),np.zeros(len(t)),.2*t))
+        d=measure(track,50.,[dict(t=12.,event='yield'),dict(t=13.,event='clear')])
+        self.assertFalse(d['passed'])
+        self.assertGreaterEqual(d['longest']['seconds'],40.)
+        self.assertAlmostEqual(d['longest']['guard_stop_s'],1.)
+        self.assertTrue(measure(track,20.)['passed'])
+
+    def test_repeated_visits_add_up_but_distant_return_does_not(self):
+        from tests.dwell import measure
+        t=np.arange(0,50.01,.1)
+        x=np.where((t>19)&(t<25),2.,0.)
+        result=measure(np.column_stack((t,x,x)),44.)
+        self.assertLess(result['longest']['seconds'],25.)
+        self.assertGreater(result['most']['seconds'],32.)
+        self.assertFalse(result['passed'])
+        self.assertTrue(measure(np.column_stack((t,.3*t,x)),45.)['passed'])
+
+    def test_missing_track_does_not_pass(self):
+        from tests.dwell import measure
+        with self.assertRaises(ValueError):
+            measure([[0.,1.,2.],[6.,1.,2.]],6.)
+
+    def test_gui_only_receipt_filter(self):
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d)
+            for name,kind in [('desk','gui_trial.json'),('quick','local_trial.json')]:
+                (root/name).mkdir()
+                (root/name/kind).write_text('{"commit":"new"}')
+            self.assertEqual(revision_folders([root],'new','gui_trial.json'),[root/'desk'])

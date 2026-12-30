@@ -7,10 +7,10 @@
 开发分支 `feature/local-navigation` 在原有相机任务上新增行人跟踪、局部制动和路径修复。基线为 `go2-v0.1-adaptive`。详见 [实验记录、已知失败及回退](docs/ITERATIONS.md)、[行人对照图](docs/encounters.png) 与 [MuJoCo 试验摘要](docs/local-trials.json)。这些试验尚未达到视觉全覆盖。下方的键盘模式介绍仅适用于手动建图。
 
 ```bash
-OFFICE_DOMAIN_ID=210 bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation
+bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation --lateral-observation --stride 1
 ```
 
-带行人代理的演示可加 `--sim-traffic cross --stride 1`。全采样有较大计算开销。去掉 `--local-navigation` 可以运行原有控制策略。首次运行自动构建 ROS 2 工作区，请使用空闲域。仿真达到保护预算时会尝试返航，`PARTIAL_UNRESOLVED` 表示覆盖仍未达标。持续占道试验中曾出现无法绕行或返航的情况，局部模块仅在仿真中验证。
+新版用 `--lateral-observation` 显式启用左右纯侧移观察。去掉该选项可单独比较局部导航，再去掉 `--local-navigation` 可运行原有控制策略。带行人代理的演示可加 `--sim-traffic cross`。全采样有较大计算开销。首次运行自动构建 ROS 2 工作区，请使用空闲域。仿真达到保护预算时会尝试返航，`PARTIAL_UNRESOLVED` 表示覆盖仍未达标。持续占道试验中曾出现无法绕行或返航的情况，局部模块仅在仿真中验证。
 
 ![v0.6 办公室实测轨迹和相机地面缺口](docs/office-v06.png)
 

@@ -22,7 +22,8 @@ def plain(v):
 def restore(folder):
     folder=Path(folder);a=json.loads((folder/'exploration.json').read_text())
     d=np.load(folder/'view_evidence.npz');trace=np.load(folder/'exploration_map.npz')['trajectory']
-    c=dict(a['config']);c['async_selection']=False
+    c=dict(a['config'])
+    if not c.get('lateral_observation'):c['async_selection']=False
     e=Explorer(c,trace[0,1:4]);e.map.origin[:]=d['origin']
     e.map.hits[:]=np.where(d['active_occupied'],np.minimum(d['raw_hit_history'],255),0)
     e.map.free[:]=(d['free_scan_counts']>0).astype(np.uint8)

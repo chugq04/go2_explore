@@ -1,0 +1,171 @@
+"""Recheck physical runs and measure dwell anywhere before protective return."""
+import argparse
+import json
+import os
+from pathlib import Path
+import shlex
+import numpy as np
+
+from local_trial import ROOT
+from dwell import measure
+from flow_study import motion
+from verify_local_trials import verify
+
+
+def read(folder,gui=True):
+    """No inference of success from a command line or an unfinished GUI."""
+    if not __debug__:
+        raise ValueError('Evidence verification requires assertions')
+    row=json.loads((folder/('gui_trial.json' if gui else 'local_trial.json')).read_text())
+    verified=verify(folder,row)
+    report=json.loads((folder/'exploration.json').read_text())
+    launch=json.loads((folder/'launch.json').read_text())
+    cmd=shlex.split((folder/'command.txt').read_text())
+    physics=report['physics_evaluation']
+    perf=physics['performance']
+    if (int(cmd[cmd.index('--stride')+1])!=row['stride'] or physics['steps']<=0
+            or abs(perf['sim_s']-row['sim_s'])>.01
+            or ('--lateral-observation' in cmd)!=bool(report['config'].get('lateral_observation'))):
+        raise ValueError(f'{folder}: inconsistent simulator execution')
+    if gui:
+        # For historical controls run_options did not exist. Retain the
+        # external command, rendering times and GUI logs as separate evidence.
+        options=launch.get('run_options')
+        if (set(cmd) & {'--unpaced','--headless','--no-rviz'} or '--exit-on-finish' not in cmd
+                or not (perf['render_p95_ms'] or 0)>0.
+                or not all((folder/name).exists() for name in ('rviz.log','session.rviz','camera_panel.log'))
+                or (options is not None and options!=dict(stride=row['stride'],headless=False,
+                    unpaced=False,rviz=True,camera_panel=True))):
+            raise ValueError(f'{folder}: no verified paced rendering')
+    elif not {'--unpaced','--headless','--no-rviz'}<=set(cmd) or perf['render_p95_ms'] is not None:
+        raise ValueError(f'{folder}: incompatible headless diagnostic')
+    return row,verified,report
+
+
+def lateral_evidence(goals,commands,track,rows,until):
+    """Match the applied 10 Hz command to LIO and 1 Hz camera checkpoints."""
+    result=[]
+    remaining=abs(commands[:,2])>1.e-8
+    for goal in goals:
+        item=goal['search'].get('lateral')
+        if item is None:
+            continue
+        t0=goal['time']
+        t1=min(until,item.get('end_s',until)+.8)
+        cmd=remaining & (commands[:,0]>=t0) & (commands[:,0]<t1)
+        remaining[cmd]=False
+        step=track[(track[:,0]>=t0)&(track[:,0]<t1)]
+        entry=dict(**item,selected_s=t0,applied_samples=int(cmd.sum()),verified=False)
+        result.append(entry)
+        if not cmd.any() or len(step)<2:
+            continue
+        signed_speed=commands[cmd,2]
+        if not (np.sign(signed_speed)==np.sign(item['distance_m'])).all():
+            raise ValueError('Applied side command has the wrong sign')
+        yaw=step[0,3]
+        delta=step[:,1:3]-step[0,1:3]
+        lateral=delta@[-np.sin(yaw),np.cos(yaw)]
+        forward=delta@[np.cos(yaw),np.sin(yaw)]
+        view=[r for r in rows if t0<=r['t']<t1 and r['planner']['active_search']=='lateral_observation']
+        entry.update(measured_m=float(lateral[-1]),drift_m=float(abs(forward).max()),
+                     peak_yaw_rad=float(abs(np.unwrap(step[:,3])-yaw).max()),
+                     first_applied_s=float(commands[cmd,0][0]),last_applied_s=float(commands[cmd,0][-1]))
+        if len(view)>=2:
+            entry.update(checkpoint_s=[view[0]['t'],view[-1]['t']],
+                         confirmed_delta=view[-1]['cells']-view[0]['cells'])
+        entry['verified']=bool(item.get('result')=='reached' and entry['drift_m']<=.08
+            and entry['peak_yaw_rad']<=.10 and entry.get('confirmed_delta',0)>0
+            and abs(entry['measured_m']-item['distance_m'])<=.08)
+    if remaining.any():
+        raise ValueError('Unattributed lateral command')
+    return result
+
+
+def summarize(folder,gui=True):
+    row,verified,r=read(folder,gui)
+    with np.load(folder/'exploration_map.npz') as z:
+        track=z['trajectory']
+    commands=np.asarray(r['applied_command_samples'])
+    end=verified['return_started_s']
+    events=r['local_motion']['events']
+    perf=r['physics_evaluation']['performance']
+    pose=track[track[:,0]<end]
+    dist=np.linalg.norm(pose[:,1:3]-r['return_home']['home'][:2],axis=1)
+    times={str(k):float(pose[dist>=k,0][0]) if (dist>=k).any() else None for k in range(1,5)}
+    side=commands[(commands[:,0]<end) & (abs(commands[:,2])>1.e-8)]
+    if len(side) and not (np.all(abs(side[:,2])==.15) and np.all(side[:,[1,3]]==0.)
+                          and r['config'].get('lateral_observation')):
+        raise ValueError('Unqualified side command')
+    rows=[json.loads(line) for line in (folder/'mission.jsonl').read_text().splitlines()]
+    summary=dict(run=folder.name,version=row['commit'],paced_gui=gui,layout=row['layout'],
+        stride=row['stride'],budget_s=row['budget_s'],sim_s=row['sim_s'],steps=r['physics_evaluation']['steps'],
+        render_p95_ms=perf['render_p95_ms'],real_time_factor=perf['real_time_factor'],
+        lateral_enabled=bool(r['config'].get('lateral_observation')),applied_side_samples=len(side),
+        lateral_goals=lateral_evidence(r['goals'],commands,track,rows,end),
+        first_m_s=times,departure_time_s=end,trigger=row['trigger'],state=row['state'],
+        contacts=row['contacts'],fell=row['fell'],home=row['home'],error_m=row['home_error_m'],
+        certified=row['certified'],missing=row['missing'],unknown_geometry=row['unknown_geometry'],
+        dwell=measure(track,end,events),intervals=[])
+    for limit in [100.,120.,end]:
+        if limit>end:
+            continue
+        before=motion(track,commands,limit)
+        idx=pose[:,0]<=limit
+        summary['intervals'].append(dict(until_s=limit,peak_m=float(dist[idx].max()),
+            end_m=float(dist[idx][-1]),opposite_m=before['opposite_m'],
+            pivot_s=before['pivot_s'],zero_s=before['zero_s'],mixed_s=before['mixed_s']))
+    return summary,pose[:,0],dist,row
+
+
+def plot(runs,output):
+    os.environ.setdefault('MPLCONFIGDIR',str(ROOT/'mapping_output'/'mpl'))
+    import matplotlib
+    matplotlib.use('Agg')
+    from matplotlib import pyplot as plt
+    from matplotlib.font_manager import FontProperties
+    font=FontProperties(fname='/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc')
+    fig,(ax,bar)=plt.subplots(2,1,figsize=(12,7.4),gridspec_kw={'height_ratios':[2.6,1]})
+    fig.subplots_adjust(left=.105,right=.97,top=.84,bottom=.085,hspace=.46)
+    ink='#17344c'
+    fig.text(.055,.93,'Go2   /   离开起点后，是否又在局部徘徊？',color=ink,fontproperties=font,size=20)
+    fig.text(.055,.877,'MuJoCo 图形闭环   ·   雷达步幅 1   ·   每版一次   ·   FAST-LIO2 位姿   ·   只统计返航前',
+             color='#506678',fontproperties=font,size=12)
+    for i,(rec,t,d,_) in enumerate(runs):
+        name=rec['version'][:7]
+        color=('#53627b','#c75e37','#8344a4','#cd890d','#00796b')[i%5]
+        ax.plot(t,d,color=color,lw=2,label=name)
+        dwell=rec['dwell']['longest']
+        bar.barh(name,dwell['seconds'],height=.61,color=color)
+        bar.text(dwell['seconds']+.6,name,f"{dwell['seconds']:.1f} s",va='center',color=ink)
+    bar.axvline(25,ls='--',color='#ab1a36',lw=1.5)
+    bar.invert_yaxis()
+    bar.set_xlim(0,max(28,max(r[0]['dwell']['longest']['seconds'] for r in runs)*1.16))
+    bar.set_title('同一半径 0.5 米区域内的最长连续驻留时间，虚线为 25 秒上限',fontproperties=font,loc='left',size=12,color=ink)
+    ax.legend(ncol=5,loc='upper left',frameon=False)
+    ax.set_ylim(0,max(max(r[2]) for r in runs)*1.19)
+    ax.set_xlabel('仿真时间（秒）',fontproperties=font)
+    ax.set_ylabel('距起点（米）',fontproperties=font)
+    for a in (ax,bar):
+        a.spines[['top','right','left']].set_visible(False)
+        a.grid(axis='x',alpha=.2)
+        a.tick_params(colors=ink)
+        a.set_axisbelow(True)
+    fig.savefig(output,dpi=160)
+    plt.close(fig)
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('folders',type=Path,nargs='+')
+    parser.add_argument('--headless-diagnostic',action='store_true')
+    parser.add_argument('--plot',type=Path)
+    args=parser.parse_args()
+    runs=[summarize(f,not args.headless_diagnostic) for f in args.folders]
+    if args.plot:
+        keys=('mujoco','scene_sha256','body_sha256','budget_s','stride','traffic')
+        if (args.headless_diagnostic or len({tuple(r[3][k] for k in keys) for r in runs})!=1
+                or any(r[3]['stride']!=1 or r[3]['traffic'] or not r[3]['local_navigation'] for r in runs)
+                or len({r[0]['version'] for r in runs})!=len(runs)):
+            raise ValueError('Use one matched static GUI run per control version')
+        plot(runs,args.plot)
+    print(json.dumps([r[0] for r in runs],indent=2,allow_nan=False))

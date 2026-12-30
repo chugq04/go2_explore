@@ -43,6 +43,10 @@ def summarize(folder, version, stride):
     physics=report.get('physics_evaluation')
     if not physics:
         raise ValueError('missing simulator receipt')
+    options=launch.get('run_options')
+    if options and (options['stride']!=stride or
+                    options['headless']!=(physics['performance']['render_p95_ms'] is None)):
+        raise ValueError('launch stride or renderer disagrees with receipt')
     spec=read('sim_layout.json')
     if spec.get('traffic') and spec['script_sha256']!=launch['source_hashes']['mapping/traffic.py']:
         raise ValueError('traffic script does not match')

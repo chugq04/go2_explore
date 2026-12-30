@@ -36,6 +36,28 @@ class CommandTests(unittest.TestCase):
 
 
 class GuardedDriveTests(unittest.TestCase):
+    def test_side_step_requires_explicit_mode_and_two_stops(self):
+        from mapping.drive import GuardedDrive,ZERO
+        left=(0.,.15,0.)
+        right=(0.,-.15,0.)
+        for cmd in (left,right):
+            self.assertEqual(GuardedDrive().command(cmd,1.),ZERO)
+            driver=GuardedDrive(lateral=True)
+            driver.command(ZERO,0.)
+            self.assertEqual(driver.command(cmd,.5),ZERO)
+            self.assertEqual(driver.command(cmd,.85),cmd)
+            self.assertEqual(driver.command(cmd,1.2),cmd)
+            self.assertEqual(driver.command(ZERO,1.3),ZERO)
+            self.assertEqual(driver.command((.5,0.,0.),1.6),ZERO)
+            self.assertEqual(driver.command((.5,0.,0.),2.2),(.5,0.,0.))
+            driver.command(ZERO,2.3)
+            self.assertEqual(driver.command(cmd,3.2),cmd)
+            self.assertEqual(driver.command(cmd,7.8),ZERO)
+        for bad in ((.15,.15,0.),(0.,.15,.2),(0.,.17,0.),(0.,-.07,0.)):
+            driver=GuardedDrive(lateral=True)
+            driver.command(ZERO,0.)
+            self.assertEqual(driver.command(bad,1.),ZERO)
+
     def test_guarded_arcs_are_whitelisted_and_sequenced(self):
         from mapping.drive import GuardedDrive,ZERO
         driver=GuardedDrive()
