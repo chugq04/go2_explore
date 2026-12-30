@@ -1,0 +1,61 @@
+{
+  "run": "20261230_210114_352117",
+  "source": "80e6e0a1db97bb88207e802cf8e268226c877214",
+  "exploration_tree": "424894f2dad16e92fee80e442cc258ff946a4ca6",
+  "final_sensor_map_only": true,
+  "executed_candidates": false,
+  "original_length_m": 1.967690979505068,
+  "nominal_end": [
+    -0.2076436295594139,
+    0.4709260723269084,
+    -1.4984726380353535
+  ],
+  "actual_turn_start": [
+    -0.15126152296148837,
+    0.5664691917736878,
+    -1.4554433407107634
+  ],
+  "original_sweep": [
+    -0.15126152296148837,
+    0.5664691917736878,
+    1.461527361964647
+  ],
+  "original_outward_pivot_has_room": false,
+  "geometry_checks": [
+    {
+      "length_m": 2.459613724381335,
+      "home_distance_m": 1.6551843842577912e-16,
+      "swept": true,
+      "braking_and_return": false,
+      "pivot_margin": true
+    },
+    {
+      "length_m": 2.291613724381335,
+      "home_distance_m": 0.1680000000000001,
+      "swept": true,
+      "braking_and_return": true,
+      "pivot_margin": true
+    },
+    {
+      "length_m": 2.123613724381335,
+      "home_distance_m": 0.3359999999999998,
+      "swept": true,
+      "braking_and_return": true,
+      "pivot_margin": true
+    },
+    {
+      "length_m": 1.967690979505068,
+      "home_distance_m": 0.49192274487626697,
+      "swept": true,
+      "braking_and_return": true,
+      "pivot_margin": true
+    },
+    {
+      "length_m": 1.475768234628801,
+      "home_distance_m": 0.9838454897525338,
+      "swept": true,
+      "braking_and_return": false,
+      "pivot_margin": false
+    }
+  ]
+}
