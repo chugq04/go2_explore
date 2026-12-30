@@ -178,13 +178,15 @@ class RestartTests(unittest.TestCase):
         self.assertFalse(changes(m,p,np.array([0.,0.,.3])))
         self.assertTrue((m.hits[tuple(cells.T)]==5).all())
 
-    def test_new_route_does_not_inherit_old_leg_rejection(self):
+    def test_new_goal_same_bearing_still_requires_measured_clearance(self):
         e=explorer()
         e._route_epoch=4
         e.valid=lambda p,q: False
         g=MotionGuard()
         g.restart=(1.,0.)
-        g.restart_epoch=3
         g.last=2.
-        self.assertEqual(g.filter(e,(.15,0.,0.),2.,2.),(.15,0.,0.))
+        self.assertEqual(g.filter(e,(.15,0.,0.),2.,2.),ZERO)
+        self.assertEqual(g.status,'recheck')
+        e.valid=lambda p,q: True
+        self.assertEqual(g.filter(e,(.15,0.,0.),2.1,2.1),(.15,0.,0.))
         self.assertIsNone(g.restart)

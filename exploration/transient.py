@@ -45,7 +45,7 @@ class TransientLayer:
                 for k in keys:
                     meta = m._hit_meta.get(k)
                     if (not meta or meta['last_seen'] != stamp or meta['first_seen'] < a.born-.001
-                            or stamp-meta['first_seen'] > .4 or meta['prior_free_scans'] < 3
+                            or stamp-meta['first_seen'] > .4+1.e-9 or meta['prior_free_scans'] < 3
                             or meta['frame_count'] > 5 or meta['cleared']):
                         continue
                     if k not in self.pending:
