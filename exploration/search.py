@@ -145,8 +145,14 @@ class PathFollower:
             # A small off-axis miss near a goal amplifies the bearing error.
             # Only omit the correction if this ray enters the existing arrival
             # disk with reserve. Never enlarge the disk or skip a yaw goal.
+            # In the final slow stopping horizon the bearing to a nearby
+            # point is ill-conditioned. The closest point on the forward
+            # segment must fall inside the same 75% arrival disk. The
+            # follower still needs a measured arrival and a full live stop.
+            intercept=(self.guard_slow_drift and self.separate_turns and cruise_ok is not None
+                       and dist<.48 and 0.<math.cos(err)*dist<=.15*self.horizon)
             projected=(self.smooth_approach and not reverse and .12<=dist<.65
-                       and abs(err)<.55 and abs(math.sin(err))*dist<.75*position_tolerance
+                       and (abs(err)<.55 or intercept) and abs(math.sin(err))*dist<.75*position_tolerance
                        and abs(wrap(yaw-ta))<self.heading_tolerance)
             if projected:err=0.
             threshold=self.turn_release if self.turning else self.turn_threshold

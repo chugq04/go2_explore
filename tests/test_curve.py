@@ -173,6 +173,21 @@ class Curves(unittest.TestCase):
         self.assertEqual(cmd(.14)[0],0.)
         self.assertEqual(f.reason,'tracking')
 
+    def test_nearby_point_inside_braking_sweep_does_not_induce_counterturn(self):
+        for sign in (-1,1):
+            f=PathFollower(.5,.2,horizon=1.12,separate_turns=True,heading_tolerance=.07,turn_threshold=.14)
+            f.smooth_approach=f.guard_slow_drift=True
+            f.set_path([(0.,0.,0.),(2.,0.,0.)])
+            pose=(1.889,sign*.08,0.)
+            self.assertEqual(f.command(pose,lambda a,b:True,lambda p:True),(.15,0.,0.))
+            self.assertEqual(f.reason,'tracking')
+            self.assertEqual(f.command(pose,lambda a,b:b[0]<2.04,lambda p:True),(0.,0.,0.))
+            self.assertEqual(f.reason,'unsafe_swept_horizon')
+            f.set_path([(0.,0.,0.),(2.,0.,0.)])
+            self.assertEqual(f.command((1.889,sign*.095,0.),lambda a,b:True,lambda p:True)[0],0.)
+            self.assertEqual(f.command((2.111,sign*.08,0.),lambda a,b:True,lambda p:True),(0.,0.,0.))
+            self.assertEqual(f.reason,'path_tracking_deviation')
+
 
 class LateViewAndReturn(unittest.TestCase):
     def test_trim_only_ahead_and_on_live_clearance(self):
