@@ -1,0 +1,829 @@
+[
+  {
+    "run": "20261230_213533_818734",
+    "version": "d2715ac84b6118ef49c8d4802a63edb300917f3e",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 391.2,
+    "steps": 195600,
+    "wall_s": 1316.6123281089822,
+    "render_p95_ms": 55.43382075848058,
+    "real_time_factor": 0.2971261863870064,
+    "lateral_enabled": false,
+    "applied_side_samples": 0,
+    "lateral_goals": [],
+    "first_m_s": {
+      "1": 34.698,
+      "2": 43.298,
+      "3": 45.298,
+      "4": 47.498000000000005
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": true,
+    "error_m": 0.11844754154404166,
+    "certified": false,
+    "missing": {
+      "floor": 1058,
+      "low_roof_floor": 566,
+      "nonfloor": 15555
+    },
+    "unknown_geometry": 14329,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 32.5,
+        "center_xy": [
+          0.276397441417464,
+          -0.09128235303968985
+        ],
+        "start_s": 2.0980000000000003,
+        "end_s": 34.598,
+        "guard_stop_s": 0.2,
+        "command_seconds": {
+          "turn_only": 22.1,
+          "translation": 5.898,
+          "mixed": 0,
+          "zero_or_subthreshold": 4.502
+        },
+        "closing_rejections": 0
+      },
+      "most": {
+        "seconds": 32.5,
+        "center_xy": [
+          0.276397441417464,
+          -0.09128235303968985
+        ],
+        "start_s": 2.0980000000000003,
+        "end_s": 47.098,
+        "guard_stop_s": 0.2
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 32.6,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 34.698,
+            "seconds": 32.6
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 5.45,
+      "return_m": 4.7
+    },
+    "closing_rejections": 0,
+    "closing_options_filtered": null,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 7.592980914399565,
+        "end_m": 5.497939327979349,
+        "opposite_m": 0.0,
+        "pivot_s": 37.7,
+        "zero_s": 2.9999999999999982,
+        "mixed_s": 12.199999999999996
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 7.592980914399565,
+        "end_m": 3.766498950832813,
+        "opposite_m": 0.0,
+        "pivot_s": 42.19999999999999,
+        "zero_s": 3.6000000000000068,
+        "mixed_s": 12.199999999999996
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 7.7686702091523365,
+        "end_m": 4.791203385855594,
+        "opposite_m": 5.5,
+        "pivot_s": 105.49999999999999,
+        "zero_s": 7.998000000000031,
+        "mixed_s": 27.29999999999999
+      }
+    ]
+  },
+  {
+    "run": "20261230_212428_206353",
+    "version": "60ff461fdc88fb76a4decc5034e7c78d0eb1791b",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 298.2,
+    "steps": 149100,
+    "wall_s": 1320.3570034719887,
+    "render_p95_ms": 73.746690878761,
+    "real_time_factor": 0.2258480086950378,
+    "lateral_enabled": false,
+    "applied_side_samples": 0,
+    "lateral_goals": [],
+    "first_m_s": {
+      "1": 37.798,
+      "2": 44.398,
+      "3": 125.59800000000001,
+      "4": 129.098
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": false,
+    "error_m": 4.594865287282443,
+    "certified": false,
+    "missing": {
+      "floor": 1936,
+      "low_roof_floor": 569,
+      "nonfloor": 13190
+    },
+    "unknown_geometry": 20341,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 62.1,
+        "center_xy": [
+          4.945739363965794,
+          0.15713578982696208
+        ],
+        "start_s": 179.99800000000002,
+        "end_s": 242.098,
+        "guard_stop_s": 0.0,
+        "command_seconds": {
+          "turn_only": 40.8,
+          "translation": 11.102,
+          "mixed": 0,
+          "zero_or_subthreshold": 10.198
+        },
+        "closing_rejections": 1
+      },
+      "most": {
+        "seconds": 45.0,
+        "center_xy": [
+          4.945739363965794,
+          0.15713578982696208
+        ],
+        "start_s": 179.99800000000002,
+        "end_s": 224.99800000000002,
+        "guard_stop_s": 0.0
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 49.4,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 37.798,
+            "seconds": 35.7
+          },
+          {
+            "start_s": 87.998,
+            "end_s": 101.698,
+            "seconds": 13.7
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 2.35,
+      "return_m": 0.5
+    },
+    "closing_rejections": 1,
+    "closing_options_filtered": null,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 2.6133438284128965,
+        "end_m": 0.46044104949193776,
+        "opposite_m": 2.35,
+        "pivot_s": 62.6,
+        "zero_s": 3.599999999999988,
+        "mixed_s": 1.1000000000000085
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 2.7194631572761114,
+        "end_m": 2.7194631572761114,
+        "opposite_m": 2.35,
+        "pivot_s": 70.8,
+        "zero_s": 5.399999999999985,
+        "mixed_s": 1.1000000000000085
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 7.845957928894164,
+        "end_m": 4.902854926309201,
+        "opposite_m": 2.35,
+        "pivot_s": 118.10000000000004,
+        "zero_s": 15.597999999999963,
+        "mixed_s": 13.000000000000014
+      }
+    ]
+  },
+  {
+    "run": "20261230_212854_871021",
+    "version": "504df35682c303de74d1fc57093ac80352701eb7",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 264.1,
+    "steps": 132050,
+    "wall_s": 1144.6013066830346,
+    "render_p95_ms": 77.68228797940533,
+    "real_time_factor": 0.23073536475847134,
+    "lateral_enabled": true,
+    "applied_side_samples": 35,
+    "lateral_goals": [
+      {
+        "distance_m": 0.56,
+        "additional_targets": 32,
+        "score": 6.374999999999999,
+        "start_s": 173.49800000000002,
+        "end_s": 176.99800000000002,
+        "result": "reached",
+        "remaining_m": 0.040679411161355275,
+        "selected_s": 172.698,
+        "applied_samples": 35,
+        "verified": true,
+        "measured_m": 0.5391870297277669,
+        "drift_m": 0.0068821160391538405,
+        "peak_yaw_rad": 0.010056101331380018,
+        "first_applied_s": 173.70000000000002,
+        "last_applied_s": 177.10000000000002,
+        "checkpoint_s": [
+          173.198,
+          177.198
+        ],
+        "confirmed_delta": 221
+      }
+    ],
+    "first_m_s": {
+      "1": 37.598,
+      "2": 43.798,
+      "3": 103.69800000000001,
+      "4": 110.09800000000001
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": true,
+    "error_m": 0.11637810613849256,
+    "certified": false,
+    "missing": {
+      "floor": 1072,
+      "low_roof_floor": 676,
+      "nonfloor": 14682
+    },
+    "unknown_geometry": 16826,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 35.2,
+        "center_xy": [
+          0.28034774993457473,
+          -0.04945992481193668
+        ],
+        "start_s": 2.0980000000000003,
+        "end_s": 37.298,
+        "guard_stop_s": 0.1,
+        "command_seconds": {
+          "turn_only": 24.4,
+          "translation": 6.298,
+          "mixed": 0,
+          "zero_or_subthreshold": 4.502
+        },
+        "closing_rejections": 0
+      },
+      "most": {
+        "seconds": 35.2,
+        "center_xy": [
+          0.28034774993457473,
+          -0.04945992481193668
+        ],
+        "start_s": 2.0980000000000003,
+        "end_s": 47.098,
+        "guard_stop_s": 0.1
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 53.0,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 37.598,
+            "seconds": 35.5
+          },
+          {
+            "start_s": 71.398,
+            "end_s": 88.898,
+            "seconds": 17.5
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 1.7000000000000002,
+      "return_m": 2.25
+    },
+    "closing_rejections": 0,
+    "closing_options_filtered": null,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 2.625845445405708,
+        "end_m": 2.421722347729728,
+        "opposite_m": 1.7000000000000002,
+        "pivot_s": 54.00000000000002,
+        "zero_s": 3.5999999999999917,
+        "mixed_s": 0.0
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 6.285000734394395,
+        "end_m": 6.285000734394395,
+        "opposite_m": 1.7000000000000002,
+        "pivot_s": 57.40000000000001,
+        "zero_s": 3.9999999999999973,
+        "mixed_s": 1.3999999999999915
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 9.435293357998951,
+        "end_m": 2.850975136560724,
+        "opposite_m": 1.7000000000000002,
+        "pivot_s": 98.99999999999997,
+        "zero_s": 8.198000000000004,
+        "mixed_s": 10.300000000000026
+      }
+    ]
+  },
+  {
+    "run": "20261230_213030_650767",
+    "version": "d4930ce73f5b1df21c9024dfa3c248e2dc55be75",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 254.4,
+    "steps": 127200,
+    "wall_s": 1062.1915409719804,
+    "render_p95_ms": 74.33040326868648,
+    "real_time_factor": 0.2395048258129533,
+    "lateral_enabled": true,
+    "applied_side_samples": 25,
+    "lateral_goals": [
+      {
+        "distance_m": 0.4,
+        "additional_targets": 43,
+        "score": 11.718749999999998,
+        "start_s": 74.798,
+        "end_s": 77.298,
+        "result": "reached",
+        "remaining_m": 0.04025056079154859,
+        "selected_s": 73.89800000000001,
+        "applied_samples": 25,
+        "verified": true,
+        "measured_m": 0.3813062586181821,
+        "drift_m": 0.016247779323489045,
+        "peak_yaw_rad": 0.007980747769673169,
+        "first_applied_s": 75.0,
+        "last_applied_s": 77.4,
+        "checkpoint_s": [
+          74.19800000000001,
+          77.19800000000001
+        ],
+        "confirmed_delta": 183
+      }
+    ],
+    "first_m_s": {
+      "1": 12.998000000000001,
+      "2": 20.398,
+      "3": 23.498,
+      "4": 31.898000000000003
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": false,
+    "error_m": 8.710693572548244,
+    "certified": false,
+    "missing": {
+      "floor": 897,
+      "low_roof_floor": 635,
+      "nonfloor": 12312
+    },
+    "unknown_geometry": 14403,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 32.0,
+        "center_xy": [
+          5.053236625359109,
+          6.715620097283054
+        ],
+        "start_s": 210.098,
+        "end_s": 242.098,
+        "guard_stop_s": 0.0,
+        "command_seconds": {
+          "turn_only": 21.4,
+          "translation": 7.202,
+          "mixed": 0,
+          "zero_or_subthreshold": 3.398
+        },
+        "closing_rejections": 0
+      },
+      "most": {
+        "seconds": 32.0,
+        "center_xy": [
+          5.053236625359109,
+          6.715620097283054
+        ],
+        "start_s": 197.098,
+        "end_s": 242.098,
+        "guard_stop_s": 0.0
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 28.1,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 12.898000000000001,
+            "seconds": 10.8
+          },
+          {
+            "start_s": 130.698,
+            "end_s": 147.99800000000002,
+            "seconds": 17.3
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 2.0500000000000003,
+      "return_m": 0.0
+    },
+    "closing_rejections": 0,
+    "closing_options_filtered": null,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 7.954522203647894,
+        "end_m": 3.9562654409559124,
+        "opposite_m": 0.0,
+        "pivot_s": 24.099999999999987,
+        "zero_s": 3.7,
+        "mixed_s": 7.300000000000004
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 7.954522203647894,
+        "end_m": 3.1907852362138205,
+        "opposite_m": 0.0,
+        "pivot_s": 32.49999999999998,
+        "zero_s": 3.7,
+        "mixed_s": 7.300000000000004
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 8.737091161816304,
+        "end_m": 8.71143686800678,
+        "opposite_m": 2.0500000000000003,
+        "pivot_s": 89.20000000000005,
+        "zero_s": 7.897999999999951,
+        "mixed_s": 8.800000000000004
+      }
+    ]
+  },
+  {
+    "run": "20261230_214052_024696",
+    "version": "7020961493bf329c09dc67430e8e34dbc931526a",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 244.6,
+    "steps": 122300,
+    "wall_s": 820.3376049009967,
+    "render_p95_ms": 54.843285493552685,
+    "real_time_factor": 0.2981699224064702,
+    "lateral_enabled": true,
+    "applied_side_samples": 0,
+    "lateral_goals": [],
+    "first_m_s": {
+      "1": 12.698,
+      "2": 19.998,
+      "3": 22.898,
+      "4": 30.998
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": true,
+    "error_m": 0.1186926705365669,
+    "certified": false,
+    "missing": {
+      "floor": 1302,
+      "low_roof_floor": 638,
+      "nonfloor": 14779
+    },
+    "unknown_geometry": 14658,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 38.3,
+        "center_xy": [
+          -0.2588166537658139,
+          0.7662757614852675
+        ],
+        "start_s": 203.798,
+        "end_s": 242.098,
+        "guard_stop_s": 0.0,
+        "command_seconds": {
+          "turn_only": 18.5,
+          "translation": 9.5,
+          "mixed": 0,
+          "zero_or_subthreshold": 10.3
+        },
+        "closing_rejections": 33
+      },
+      "most": {
+        "seconds": 38.3,
+        "center_xy": [
+          -0.2588166537658139,
+          0.7662757614852675
+        ],
+        "start_s": 197.098,
+        "end_s": 242.098,
+        "guard_stop_s": 0.0
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 54.6,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 12.598,
+            "seconds": 10.5
+          },
+          {
+            "start_s": 154.198,
+            "end_s": 186.89800000000002,
+            "seconds": 32.7
+          },
+          {
+            "start_s": 200.198,
+            "end_s": 208.798,
+            "seconds": 8.6
+          },
+          {
+            "start_s": 239.298,
+            "end_s": 242.098,
+            "seconds": 2.8
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 0.30000000000000004,
+      "return_m": 0.0
+    },
+    "closing_rejections": 33,
+    "closing_options_filtered": null,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 9.356477027599867,
+        "end_m": 7.691126705923618,
+        "opposite_m": 0.0,
+        "pivot_s": 28.599999999999998,
+        "zero_s": 1.300000000000006,
+        "mixed_s": 4.899999999999999
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 9.356477027599867,
+        "end_m": 5.724781119411352,
+        "opposite_m": 0.0,
+        "pivot_s": 34.89999999999999,
+        "zero_s": 1.300000000000006,
+        "mixed_s": 4.899999999999999
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 9.356477027599867,
+        "end_m": 0.357126327476521,
+        "opposite_m": 0.30000000000000004,
+        "pivot_s": 85.90000000000002,
+        "zero_s": 11.9,
+        "mixed_s": 16.800000000000033
+      }
+    ]
+  },
+  {
+    "run": "20261230_215745_045803",
+    "version": "ddefc4596ea0b5ad2dd2cfa975588d9a4f4c6f28",
+    "paced_gui": true,
+    "layout": "office",
+    "stride": 1,
+    "budget_s": 240.0,
+    "sim_s": 259.2,
+    "steps": 129600,
+    "wall_s": 548.6183465099894,
+    "render_p95_ms": 36.470620590262115,
+    "real_time_factor": 0.47245959171689855,
+    "lateral_enabled": true,
+    "applied_side_samples": 61,
+    "lateral_goals": [
+      {
+        "distance_m": 0.56,
+        "additional_targets": 53,
+        "score": 10.499999999999998,
+        "start_s": 71.89800000000001,
+        "end_s": 75.394,
+        "result": "reached",
+        "remaining_m": 0.03767124962803729,
+        "selected_s": 70.998,
+        "applied_samples": 35,
+        "verified": true,
+        "measured_m": 0.547138558192679,
+        "drift_m": 0.035212687365429624,
+        "peak_yaw_rad": 0.009372368046043356,
+        "first_applied_s": 72.10000000000001,
+        "last_applied_s": 75.5,
+        "checkpoint_s": [
+          71.19800000000001,
+          75.19800000000001
+        ],
+        "confirmed_delta": 156
+      },
+      {
+        "distance_m": -0.4,
+        "additional_targets": 21,
+        "score": 4.921874999999999,
+        "start_s": 204.99800000000002,
+        "end_s": 207.598,
+        "result": "reached",
+        "remaining_m": 0.03262503021362255,
+        "selected_s": 204.198,
+        "applied_samples": 26,
+        "verified": true,
+        "measured_m": -0.37542652830224255,
+        "drift_m": 0.016457219391856216,
+        "peak_yaw_rad": 0.013148618817976576,
+        "first_applied_s": 205.20000000000002,
+        "last_applied_s": 207.70000000000002,
+        "checkpoint_s": [
+          204.198,
+          208.198
+        ],
+        "confirmed_delta": 9
+      }
+    ],
+    "first_m_s": {
+      "1": 12.798,
+      "2": 20.198,
+      "3": 23.394000000000002,
+      "4": 31.598000000000003
+    },
+    "departure_time_s": 242.098,
+    "trigger": "exploration_time_budget",
+    "state": "PARTIAL_UNRESOLVED",
+    "contacts": [],
+    "fell": false,
+    "home": true,
+    "error_m": 0.12979299869322866,
+    "certified": false,
+    "missing": {
+      "floor": 1245,
+      "low_roof_floor": 708,
+      "nonfloor": 13063
+    },
+    "unknown_geometry": 14529,
+    "dwell": {
+      "radius_m": 0.5,
+      "window_s": 45.0,
+      "continuous_limit_s": 25.0,
+      "cumulative_limit_s": 32.0,
+      "longest": {
+        "seconds": 32.0,
+        "center_xy": [
+          -0.2897978086300387,
+          5.958769496571431
+        ],
+        "start_s": 199.89800000000002,
+        "end_s": 231.89800000000002,
+        "guard_stop_s": 0.0,
+        "command_seconds": {
+          "turn_only": 19.9,
+          "translation": 9.8,
+          "mixed": 0,
+          "zero_or_subthreshold": 2.3
+        },
+        "closing_rejections": 0
+      },
+      "most": {
+        "seconds": 32.0,
+        "center_xy": [
+          -0.2897978086300387,
+          5.958769496571431
+        ],
+        "start_s": 186.89800000000002,
+        "end_s": 231.89800000000002,
+        "guard_stop_s": 0.0
+      },
+      "passed": false,
+      "near_home": {
+        "radius_m": 1.0,
+        "total_s": 41.4,
+        "visits": [
+          {
+            "start_s": 2.0980000000000003,
+            "end_s": 12.698,
+            "seconds": 10.6
+          },
+          {
+            "start_s": 128.898,
+            "end_s": 145.198,
+            "seconds": 16.3
+          },
+          {
+            "start_s": 161.598,
+            "end_s": 176.098,
+            "seconds": 14.5
+          }
+        ]
+      }
+    },
+    "opposite": {
+      "exploration_m": 2.0,
+      "return_m": 2.5
+    },
+    "closing_rejections": 0,
+    "closing_options_filtered": 0,
+    "intervals": [
+      {
+        "until_s": 100.0,
+        "peak_m": 8.220193888234498,
+        "end_m": 4.326829406278157,
+        "opposite_m": 0.0,
+        "pivot_s": 20.10000000000001,
+        "zero_s": 3.599999999999995,
+        "mixed_s": 8.200000000000003
+      },
+      {
+        "until_s": 120.0,
+        "peak_m": 8.220193888234498,
+        "end_m": 4.010461090359034,
+        "opposite_m": 0.0,
+        "pivot_s": 29.5,
+        "zero_s": 3.599999999999995,
+        "mixed_s": 8.200000000000003
+      },
+      {
+        "until_s": 242.098,
+        "peak_m": 8.220193888234498,
+        "end_m": 4.609489114619341,
+        "opposite_m": 2.0,
+        "pivot_s": 83.80000000000003,
+        "zero_s": 5.900000000000007,
+        "mixed_s": 8.200000000000003
+      }
+    ]
+  }
+]

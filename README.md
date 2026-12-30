@@ -12,7 +12,15 @@ bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation 
 
 新版用 `--lateral-observation` 显式启用左右纯侧移观察。去掉该选项可单独比较局部导航，再去掉 `--local-navigation` 可运行原有控制策略。带行人代理的演示可加 `--sim-traffic cross`。全采样有较大计算开销。首次运行自动构建 ROS 2 工作区，请使用空闲域。仿真达到保护预算时会尝试返航，`PARTIAL_UNRESOLVED` 表示覆盖仍未达标。持续占道试验中曾出现无法绕行或返航的情况，局部模块仅在仿真中验证。
 
-![v0.6 办公室实测轨迹和相机地面缺口](docs/office-v06.png)
+正式验收使用 MuJoCo 图形闭环、RViz、相机面板和步幅 1。上面的交互命令在终态保持窗口，退出后才有最终物理报告。要自动保存可复核的回执，请在干净的工作区选用空闲仿真域，按[固定回归协议](docs/ACCEPTANCE.md#固定回归复核)执行。例如下面这条命令运行一次办公室静态试验，终态后自动退出。
+
+```bash
+OFFICE_DOMAIN_ID=209 bash tests/run_local_trial.sh office none 240 local 1 gui lateral
+```
+
+[v0.9 实验记录](docs/ITERATIONS.md#v09-起步与侧向观察)保留不同控制提交的实测与失败情况。红圈标出每次探索中连续驻留最久的位置，黄色短线标出实际横移。图中每版各一次，不能合并为同版本复测。
+
+![办公室图形闭环轨迹、驻留位置与相机地面缺口](docs/v09-latest.png)
 
 ## 原办公室场景与手动建图
 

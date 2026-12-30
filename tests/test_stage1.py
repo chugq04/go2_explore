@@ -86,6 +86,16 @@ class RegressionEvidence(unittest.TestCase):
 
 
 class Dwell(unittest.TestCase):
+    def test_near_home_visits_are_diagnostic_and_exclude_return(self):
+        from tests.dwell import measure
+        t=np.arange(0,30.01,.1)
+        track=np.column_stack((t,np.where(((t<5)|(t>=12)&(t<15)|(t>=25)),3.,5.),t*0))
+        result=measure(track,24.,home=(3.,0.,1.))
+        home=result.pop('near_home')
+        self.assertEqual(result,measure(track,24.))
+        self.assertEqual(len(home['visits']),2)
+        self.assertAlmostEqual(home['total_s'],8.,delta=.2)
+
     def test_spin_is_dwell_even_after_leaving_home(self):
         from tests.dwell import measure
         t=np.arange(0,50.01,.1)
@@ -121,6 +131,33 @@ class Dwell(unittest.TestCase):
 
 
 class AppliedMotion(unittest.TestCase):
+    def test_goal_alone_or_checkpoint_after_stopping_is_not_side_evidence(self):
+        from tests.departure_study import lateral_evidence
+        for sign in (-1,1):
+            goal=dict(time=1.,search=dict(lateral=dict(distance_m=sign*.4,
+                                                       end_s=4.5,result='reached')))
+            t=np.arange(1,61)/10.
+            cmd=np.column_stack((t,np.zeros(len(t)),sign*.15*((t>=1.8)&(t<4.5)),np.zeros(len(t))))
+            # At yaw pi/2 the local left axis points along negative world X.
+            x=-sign*.15*np.clip(t-1.8,0.,2.7)
+            track=np.column_stack((t,x,np.zeros(len(t)),np.full(len(t),np.pi/2)))
+            rows=[dict(t=s,cells=k,planner=dict(active_search='lateral_observation'))
+                  for s,k in [(1.2,10),(4.2,12),(5.4,50)]]
+            def audit():
+                return lateral_evidence([goal],cmd,track,rows,6.)[0]
+            step=audit()
+            self.assertTrue(step['verified'])
+            self.assertAlmostEqual(step['measured_m'],sign*.405)
+            self.assertEqual(step['confirmed_delta'],2)
+            rows[1]['cells']=10
+            self.assertFalse(audit()['verified'])
+            rows[1]['cells']=12
+            cmd[:,2]*=-1
+            with self.assertRaises(ValueError):
+                audit()
+            cmd[:,2]=0.
+            self.assertFalse(audit()['verified'])
+
     def test_require_contiguous_physical_samples_from_start_to_exit(self):
         from tests.departure_study import check_applied_commands
         commands=np.zeros((6,4))

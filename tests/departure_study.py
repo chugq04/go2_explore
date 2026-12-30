@@ -91,9 +91,26 @@ def lateral_evidence(goals,commands,track,rows,until):
     return result
 
 
+def retrace_by_phase(track, until, end, expected_m):
+    """Split one full route so a return over the outbound trail is retained."""
+    from flow_study import retrace_samples
+    from route_metrics import anchored_path
+    path=anchored_path(track[(track[:,0]>=4.) & (track[:,0]<=end)])
+    arc=np.r_[0.,np.linalg.norm(np.diff(path[:,1:3],axis=0),axis=1).cumsum()]
+    split=np.interp(until,path[:,0],arc)
+    _,_,opposite,step=retrace_samples(path)
+    repeated=opposite<.35
+    if not np.isclose(repeated.sum()*step,expected_m):
+        raise ValueError('Inconsistent full-route retrace evidence')
+    outgoing=(np.arange(len(opposite))+.5)*step<split
+    return dict(exploration_m=float((outgoing & repeated).sum()*step),
+                return_m=float((~outgoing & repeated).sum()*step))
+
+
 def summarize(folder,gui=True):
     from dwell import measure
     from flow_study import motion
+    from route_metrics import command_intervals
     row,verified,r=read(folder,gui)
     with np.load(folder/'exploration_map.npz') as z:
         track=z['trajectory']
@@ -106,6 +123,16 @@ def summarize(folder,gui=True):
     times={str(k):float(pose[dist>=k,0][0]) if (dist>=k).any() else None for k in range(1,5)}
     side=commands[(commands[:,0]<end) & (abs(commands[:,2])>1.e-8)]
     rows=[json.loads(line) for line in (folder/'mission.jsonl').read_text().splitlines()]
+    dwell=measure(track,end,events,home=r['return_home']['home'])
+    longest=dwell['longest']
+    intervals=command_intervals(commands,longest['start_s'],longest['end_s'])
+    longest['command_seconds']={k:round(sum(i['duration'] for i in intervals if i['kind']==k),3)
+        for k in ('turn_only','translation','mixed','zero_or_subthreshold')}
+    decisions=[s for s in r['selection_events'] if s['time']<end]
+    def rejected(s):
+        return s.get('proposed')=='homeward_camera_view' and s['status']=='CORRIDOR_RETRACE_REJECTED'
+    longest['closing_rejections']=sum(rejected(s) and longest['start_s']<=s['time']<longest['end_s']
+                                      for s in decisions)
     summary=dict(run=folder.name,version=row['commit'],paced_gui=gui,layout=row['layout'],
         stride=row['stride'],budget_s=row['budget_s'],sim_s=row['sim_s'],steps=r['physics_evaluation']['steps'],
         wall_s=perf['wall_s'],render_p95_ms=perf['render_p95_ms'],real_time_factor=perf['real_time_factor'],
@@ -114,7 +141,11 @@ def summarize(folder,gui=True):
         first_m_s=times,departure_time_s=end,trigger=row['trigger'],state=row['state'],
         contacts=row['contacts'],fell=row['fell'],home=row['home'],error_m=row['home_error_m'],
         certified=row['certified'],missing=row['missing'],unknown_geometry=row['unknown_geometry'],
-        dwell=measure(track,end,events),intervals=[])
+        dwell=dwell,opposite=retrace_by_phase(track,end,commands[-1,0],row['opposite_m']),
+        closing_rejections=sum(map(rejected,decisions)),
+        closing_options_filtered=sum(s.get('finishing_retraces',0) for s in decisions)
+            if any('finishing_retraces' in s for s in decisions) else None,
+        intervals=[])
     for limit in [100.,120.,end]:
         if limit>end:
             continue
@@ -142,7 +173,8 @@ def plot(runs,output):
              color='#506678',fontproperties=font,size=12)
     for i,(rec,t,d,_) in enumerate(runs):
         name=rec['version'][:7]
-        color=('#53627b','#c75e37','#8344a4','#cd890d','#00796b')[i%5]
+        colors=('#53627b','#c75e37','#8344a4','#cd890d','#2f6fbb','#00796b')
+        color=colors[i%len(colors)]
         ax.plot(t,d,color=color,lw=2,label=name)
         dwell=rec['dwell']['longest']
         bar.barh(name,dwell['seconds'],height=.61,color=color)
@@ -151,7 +183,7 @@ def plot(runs,output):
     bar.invert_yaxis()
     bar.set_xlim(0,max(28,max(r[0]['dwell']['longest']['seconds'] for r in runs)*1.16))
     bar.set_title('同一半径 0.5 米区域内的最长连续驻留时间，虚线为 25 秒上限',fontproperties=font,loc='left',size=12,color=ink)
-    ax.legend(ncol=5,loc='upper left',frameon=False)
+    ax.legend(ncol=min(len(runs),6),loc='upper left',frameon=False)
     ax.set_ylim(0,max(max(r[2]) for r in runs)*1.19)
     ax.set_xlabel('仿真时间（秒）',fontproperties=font)
     ax.set_ylabel('距起点（米）',fontproperties=font)

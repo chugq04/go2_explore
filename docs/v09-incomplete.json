@@ -1,0 +1,44 @@
+[
+  {
+    "run": "20261230_212051_004728",
+    "rev": "d2715ac",
+    "exit_code": 143,
+    "last_checkpoint_s": 96.19800000000001,
+    "complete": false,
+    "physics_receipt": false,
+    "sha256": {
+      "launch.json": "5f95b978c08c99713168327c9d8e6522113fe02da8f25903a60ad289953ea0da",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "02b8e4bfdf0ace6ed67eb96fd08b41705b97766a4396613fdd6d48899693a590",
+      "camera_checkpoint.npz": "6ec94de5a17ae8d9080e457545431ddb4de675354cbb0b46b59977f83c65a49c"
+    }
+  },
+  {
+    "run": "20261230_212428_656411",
+    "rev": "d2715ac",
+    "exit_code": 143,
+    "last_checkpoint_s": 176.198,
+    "complete": false,
+    "physics_receipt": false,
+    "sha256": {
+      "launch.json": "5f95b978c08c99713168327c9d8e6522113fe02da8f25903a60ad289953ea0da",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "6e23683e048b70b9a472477dd368cbddea9a65e3e5e03caeb386114c18cb324c",
+      "camera_checkpoint.npz": "5f8fb6eaedc6e7391e93ae37e7e6e6e7c9f89b64957c72c6dd92d3cae4c549ad"
+    }
+  },
+  {
+    "run": "20261230_212949_025257",
+    "rev": "1b74549",
+    "exit_code": 143,
+    "last_checkpoint_s": 82.19800000000001,
+    "complete": false,
+    "physics_receipt": false,
+    "sha256": {
+      "launch.json": "17ff8afb2c3363c5e5d5032ca898aa45fb1ca71df2ef66049cffeb9a4fa5d089",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "db0173f2b3171db1535a7ce8a290bccfc6e0ad87e49a82876edf2407ccef37c2",
+      "camera_checkpoint.npz": "4d78fed6ab0cd2a15ea5e18d0c51db26eba439d2105dae3472577ac8c6e364a4"
+    }
+  }
+]

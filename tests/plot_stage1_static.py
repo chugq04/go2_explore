@@ -127,9 +127,11 @@ def draw(runs, output):
         x, y = ax.get_position().x0, ax.get_position().y0
         if comparison:
             text(x, y-.041, f"最长驻留 {dwell['seconds']:.1f} s    时段 {dwell['start_s']:.1f}–{dwell['end_s']:.1f} s")
+            repeat=study['opposite']
+            text(x, y-.078, f"反向重走    探索 {repeat['exploration_m']:.2f} m    返航 {repeat['return_m']:.2f} m")
         else:
             text(x, y-.041, f"全程 {row['LIO_length_m']:.2f} m    反向重走 {row['opposite_m']:.2f} m")
-        text(x, y-.078, f"返航前反向重走 {before['opposite_m']:.2f} m    误让行 {len(row['yield_s'])} 次")
+            text(x, y-.078, f"返航前反向重走 {before['opposite_m']:.2f} m    误让行 {len(row['yield_s'])} 次")
         status = '返航停稳' if row['home'] else '返航失败'
         text(x, y-.115, f"地面缺 {row['missing']['floor']:,} 格    {status}    误差 {100*row['home_error_m']:.1f} cm",
              10, muted)

@@ -1,0 +1,991 @@
+{
+  "validated": false,
+  "empirical_only": true,
+  "speed_mps": 0.15,
+  "settling_s": 0.8,
+  "max_command_s": 4.5,
+  "expanded_sha256": "830a471c5cb9278dddd9ae04f4d2439d1101b6f65ce32ecc861b1a867a8b6db7",
+  "source_sha256": {
+    "robot/go2.xml": "6171ca62cd5e8f33e5f5e961bd116be41574b6713c5ccfe0b8197b9203466b83",
+    "robot/sensors.xml": "2d1ef3909fcb84640a89ef05bf4a45005b59af762de402adf8232b91dfbc37a4",
+    "locomotion_assets/go2_cts_150k.npz": "82707bbf5e39fc295a5d87f39a4166df3eaa8aff0225c3a153983b35b62a1101",
+    "locomotion.py": "a90a0fba97e32846e7f11ab847185b24d896a8474d403f06300c089b9932337d",
+    "tests/profile_lateral.py": "ce842b28b04f56a5752fe5883f19ad263fa9907e8ae4f1de3935baa77a4d0dff",
+    "exploration/fast_tiles.json": "b6d76d8a7cb8a55de0fe2f0fad7ec7f033496850ee7982508520330a3f8dff40",
+    "tests/profile_cruise.py": "f05aa2d9183172278ba5d811e009df9b9786e32cade17b3d7fcb364b7d4527d6",
+    "tests/test_body_envelope.py": "b5ebfd13a011f24bafade9dcbda59df03a99783241c401ce5ce46fda0783952a"
+  },
+  "cases": [
+    {
+      "holdout": false,
+      "sign": -1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.3,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 4353,
+      "aabbs_sha256": "b884ac0800e10d086c1dc16d2b64f563ef3737f021862e9da6b1d16161e3b4f2",
+      "containment": {
+        "checked_aabbs": 148002,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.010786557025962425,
+      "peak_yaw_rad": 0.0030626610585011704,
+      "advance_m": 0.030990044438996844,
+      "brake_m": 0.012230867570247814,
+      "settle_s": 0.488
+    },
+    {
+      "holdout": false,
+      "sign": -1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.0,
+            0.0,
+            -0.2
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          2.7,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.15,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 5553,
+      "aabbs_sha256": "90c6dbd19636711d788afd5acf638079d8e9378e5ed84a446b52846ede70fac2",
+      "containment": {
+        "checked_aabbs": 188802,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.015490623636765073,
+      "peak_yaw_rad": 0.01899236525596404,
+      "advance_m": 0.39767763634569775,
+      "brake_m": 0.0050135098139117516,
+      "settle_s": 0.218
+    },
+    {
+      "holdout": false,
+      "sign": -1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          4.5,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.0,
+            0.0,
+            -0.2
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 6453,
+      "aabbs_sha256": "968d67b153a7f409dec586bb5c01ff3f33a6402802dd7f37edb86c425dc7782f",
+      "containment": {
+        "checked_aabbs": 219402,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.015091084751826928,
+      "peak_yaw_rad": 0.014670422458003873,
+      "advance_m": 0.669695020146571,
+      "brake_m": 0.00863148884847334,
+      "settle_s": 0.212
+    },
+    {
+      "holdout": true,
+      "sign": -1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.476,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 4383,
+      "aabbs_sha256": "ac6d99f64af49faee39327e363dfa3afe50e18a7911d422a75bbd58e8fde2eba",
+      "containment": {
+        "checked_aabbs": 149022,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.01078654924797063,
+      "peak_yaw_rad": 0.003131346575870886,
+      "advance_m": 0.06176482498841715,
+      "brake_m": 0.008910642917339659,
+      "settle_s": 0.338
+    },
+    {
+      "holdout": true,
+      "sign": -1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.0,
+            0.0,
+            -0.2
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          3.246,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.15,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 5768,
+      "aabbs_sha256": "13eb15c29a556e104099f2cfe6f621fdc62276470b2a3b8bc8833fca78e9d815",
+      "containment": {
+        "checked_aabbs": 196112,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.012156608921767367,
+      "peak_yaw_rad": 0.018161923697984417,
+      "advance_m": 0.4721986221720174,
+      "brake_m": 0.0062348971870148226,
+      "settle_s": 0.364
+    },
+    {
+      "holdout": true,
+      "sign": -1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          4.394,
+          [
+            0.0,
+            -0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.0,
+            0.0,
+            -0.2
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 6342,
+      "aabbs_sha256": "3cd4ede579a6a3aa92863acac023b300d8f038824c70e1a91b19cbc1790e707f",
+      "containment": {
+        "checked_aabbs": 215628,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.014134175630159132,
+      "peak_yaw_rad": 0.015403628874794073,
+      "advance_m": 0.6533259976183782,
+      "brake_m": 0.007435951547525117,
+      "settle_s": 0.092
+    },
+    {
+      "holdout": false,
+      "sign": 1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.3,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 4353,
+      "aabbs_sha256": "9e9638ad780f7202bf17dfb16cc6ff32ed69fbc98b23f7ac497c53d3781828af",
+      "containment": {
+        "checked_aabbs": 148002,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.0066767596054207,
+      "peak_yaw_rad": 0.0032364624457099644,
+      "advance_m": 0.041148906645198755,
+      "brake_m": 0.006960531629475236,
+      "settle_s": 0.074
+    },
+    {
+      "holdout": false,
+      "sign": 1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.0,
+            0.0,
+            0.2
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          2.7,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.15,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 5553,
+      "aabbs_sha256": "b71b53571d58cee9e0b1046442a784086e884d823445175415a20fe88fe99cfb",
+      "containment": {
+        "checked_aabbs": 188802,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.005512026008623702,
+      "peak_yaw_rad": 0.011003847386275467,
+      "advance_m": 0.4182725352696247,
+      "brake_m": 0.006468453330002968,
+      "settle_s": 0.088
+    },
+    {
+      "holdout": false,
+      "sign": 1,
+      "yaw": 1.5707963267948966,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.86,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          4.5,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.0,
+            0.0,
+            0.2
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 6453,
+      "aabbs_sha256": "b9738d584bebdc7d225dc453713780e64fc0e7b3456115b0cb4cd80724dd3965",
+      "containment": {
+        "checked_aabbs": 219402,
+        "failed_aabbs": 130,
+        "first_failure": {
+          "index": 144873,
+          "aabb": [
+            [
+              -0.24849034407372128,
+              -0.2620188549057643,
+              -0.0012843816762765983
+            ],
+            [
+              -0.2044903440737213,
+              -0.2180188549057643,
+              0.0427156183237234
+            ]
+          ]
+        },
+        "all_raw_contained": false,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [
+        [
+          "",
+          "FL"
+        ],
+        [
+          "",
+          "chair_00_seat"
+        ]
+      ],
+      "fell": false,
+      "peak_drift_m": 0.011922631863388225,
+      "peak_yaw_rad": 0.36265855854798135,
+      "advance_m": 0.3776188307065492,
+      "brake_m": 0.0075507812644458145,
+      "settle_s": 0.462
+    },
+    {
+      "holdout": true,
+      "sign": 1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.476,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 4383,
+      "aabbs_sha256": "a17fc205cd1feb6ebc31c3454f0c26915e0f76cd8507b1e8940ea91254655eda",
+      "containment": {
+        "checked_aabbs": 149022,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.006676760966240347,
+      "peak_yaw_rad": 0.0032364637424175946,
+      "advance_m": 0.06115286359096385,
+      "brake_m": 0.007659542772247926,
+      "settle_s": 0.494
+    },
+    {
+      "holdout": true,
+      "sign": 1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.0,
+            0.0,
+            0.2
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          3.246,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.15,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 5768,
+      "aabbs_sha256": "8d328a3acb48110996abb119bf5dd47cc22d8112ec4ed63fca5b568229b7d048",
+      "containment": {
+        "checked_aabbs": 196112,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.007640337523192098,
+      "peak_yaw_rad": 0.010988822744444127,
+      "advance_m": 0.5003304021728522,
+      "brake_m": 0.009141487904898217,
+      "settle_s": 0.20400000000000001
+    },
+    {
+      "holdout": true,
+      "sign": 1,
+      "yaw": 1.6767963267948967,
+      "schedule": [
+        [
+          4.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.724,
+          [
+            0.5,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.82,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          4.394,
+          [
+            0.0,
+            0.15,
+            0.0
+          ]
+        ],
+        [
+          0.8,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ],
+        [
+          0.946,
+          [
+            0.0,
+            0.0,
+            0.2
+          ]
+        ],
+        [
+          1.0,
+          [
+            0.0,
+            0.0,
+            0.0
+          ]
+        ]
+      ],
+      "steps": 6342,
+      "aabbs_sha256": "1098d51573fb76b99aa72d7089fe56d34095d00b144f5c8b1ae5590bddc30c56",
+      "containment": {
+        "checked_aabbs": 215628,
+        "failed_aabbs": 0,
+        "first_failure": null,
+        "all_raw_contained": true,
+        "method": "positive-area disjoint XZ partitions + full Y intervals"
+      },
+      "contacts": [],
+      "fell": false,
+      "peak_drift_m": 0.012470974970473614,
+      "peak_yaw_rad": 0.013954030612362223,
+      "advance_m": 0.6728362772521086,
+      "brake_m": 0.010621596675597884,
+      "settle_s": 0.10200000000000001
+    }
+  ]
+}

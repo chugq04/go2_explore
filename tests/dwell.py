@@ -13,7 +13,7 @@ CUMULATIVE = 32.
 HZ = 10
 
 
-def measure(track, end, events=()):
+def measure(track, end, events=(), home=None):
     a=np.asarray(track,dtype=float)
     if (a.ndim!=2 or a.shape[1]<3 or len(a)<2 or not np.isfinite(a).all()
             or not np.isfinite(end) or not a[0,0]<end<=a[-1,0]+.15):
@@ -50,6 +50,17 @@ def measure(track, end, events=()):
         i=int(span.argmax())
         if most is None or span[i]/HZ>most['seconds']:
             most=record(span[i],i,i+width)
-    return dict(radius_m=RADIUS, window_s=WINDOW, continuous_limit_s=CONTINUOUS,
+    result=dict(radius_m=RADIUS, window_s=WINDOW, continuous_limit_s=CONTINUOUS,
                 cumulative_limit_s=CUMULATIVE, longest=longest, most=most,
                 passed=bool(longest['seconds']<=CONTINUOUS and most['seconds']<=CUMULATIVE))
+    if home is not None:
+        # Separate diagnostic: an early departure can hide later visits near home.
+        centre=np.asarray(home,dtype=float)[:2]
+        if centre.shape!=(2,) or not np.isfinite(centre).all():
+            raise ValueError('Invalid home position')
+        near=np.linalg.norm(xy-centre,axis=1)<=1.
+        visits=np.flatnonzero(np.diff(np.r_[False,near,False])).reshape(-1,2)
+        result['near_home']=dict(radius_m=1.,total_s=float(near.sum()/HZ),
+            visits=[dict(start_s=float(start+lo/HZ),end_s=float(start+hi/HZ),
+                         seconds=float((hi-lo)/HZ)) for lo,hi in visits])
+    return result
