@@ -1,0 +1,345 @@
+{
+  "commit": "e3c0e62cd2b90643df84e1bd2a0f31b948f4249c",
+  "evaluation_only": true,
+  "incomplete": [],
+  "trials": [
+    {
+      "run": "20261230_210806_749591",
+      "scenario": "office",
+      "first_1m_s": 38.298,
+      "opposite_before_return_m": 5.5,
+      "opposite_total_m": 13.3,
+      "return_started_s": 242.098,
+      "closing_views": [
+        {
+          "time_s": 185.598,
+          "goal": [
+            7.052903029933393,
+            5.155289320823821,
+            -0.9838298845262518
+          ],
+          "home_distance_m": 8.887139584815804,
+          "leg_m": 1.767087270992205,
+          "method": "sparse_visibility",
+          "estimated_path_m": 13.812913666575911,
+          "estimated_path_s": 74.91840968356803,
+          "estimated_repeat_m": 13.322056091300297,
+          "leg_targets": 53,
+          "path_targets": 819,
+          "pending_budget_s": 57.18513555952092
+        }
+      ],
+      "live_pivot_vetoes_s": [],
+      "final_map_yield_context": [],
+      "offline_camera_reference": {
+        "reference_sha256": "f00f1a079d38f6666b683047ea264bd895944a36896bfc192c377088a3b4ecf1",
+        "height_separated": {
+          "floor": {
+            "targets": 8548,
+            "matched": 6633,
+            "missing": 1915,
+            "fraction": 0.7759709873654657,
+            "components": 42,
+            "largest_cells": 1255
+          },
+          "under_desks": {
+            "targets": 1460,
+            "matched": 1108,
+            "missing": 352,
+            "fraction": 0.7589041095890411,
+            "components": 20,
+            "largest_cells": 79
+          },
+          "nonfloor": {
+            "targets": 15280,
+            "matched": 10075,
+            "missing": 5205,
+            "fraction": 0.6593586387434555,
+            "components": 138,
+            "largest_cells": 1894
+          },
+          "all_matched": false
+        },
+        "finite_static_reference": true,
+        "reachable_path_proven": false
+      }
+    },
+    {
+      "run": "20261230_210807_151626",
+      "scenario": "office",
+      "first_1m_s": 27.598000000000003,
+      "opposite_before_return_m": 0.9,
+      "opposite_total_m": 2.3000000000000003,
+      "return_started_s": 242.098,
+      "closing_views": [],
+      "live_pivot_vetoes_s": [],
+      "final_map_yield_context": [],
+      "offline_camera_reference": {
+        "reference_sha256": "f00f1a079d38f6666b683047ea264bd895944a36896bfc192c377088a3b4ecf1",
+        "height_separated": {
+          "floor": {
+            "targets": 8548,
+            "matched": 6719,
+            "missing": 1829,
+            "fraction": 0.7860318203088442,
+            "components": 39,
+            "largest_cells": 1121
+          },
+          "under_desks": {
+            "targets": 1460,
+            "matched": 949,
+            "missing": 511,
+            "fraction": 0.65,
+            "components": 10,
+            "largest_cells": 260
+          },
+          "nonfloor": {
+            "targets": 15280,
+            "matched": 9302,
+            "missing": 5978,
+            "fraction": 0.6087696335078534,
+            "components": 135,
+            "largest_cells": 1146
+          },
+          "all_matched": false
+        },
+        "finite_static_reference": true,
+        "reachable_path_proven": false
+      }
+    },
+    {
+      "run": "20261230_210807_564721",
+      "scenario": "office",
+      "first_1m_s": 28.998,
+      "opposite_before_return_m": 1.9500000000000002,
+      "opposite_total_m": 11.200000000000001,
+      "return_started_s": 242.098,
+      "closing_views": [
+        {
+          "time_s": 195.198,
+          "goal": [
+            6.6371611474724626,
+            6.26349618185403,
+            0.020255007624549216
+          ],
+          "home_distance_m": 9.265240664427921,
+          "leg_m": 4.435404967120455,
+          "method": "sparse_visibility",
+          "estimated_path_m": 17.1701126589522,
+          "estimated_path_s": 98.7244624650711,
+          "estimated_repeat_m": 13.316998839278934,
+          "leg_targets": 286,
+          "path_targets": 1282,
+          "pending_budget_s": 46.517932735393586
+        }
+      ],
+      "live_pivot_vetoes_s": [],
+      "final_map_yield_context": [],
+      "offline_camera_reference": {
+        "reference_sha256": "f00f1a079d38f6666b683047ea264bd895944a36896bfc192c377088a3b4ecf1",
+        "height_separated": {
+          "floor": {
+            "targets": 8548,
+            "matched": 6549,
+            "missing": 1999,
+            "fraction": 0.7661441272812354,
+            "components": 50,
+            "largest_cells": 1052
+          },
+          "under_desks": {
+            "targets": 1460,
+            "matched": 1089,
+            "missing": 371,
+            "fraction": 0.7458904109589041,
+            "components": 31,
+            "largest_cells": 72
+          },
+          "nonfloor": {
+            "targets": 15280,
+            "matched": 9813,
+            "missing": 5467,
+            "fraction": 0.6422120418848167,
+            "components": 121,
+            "largest_cells": 1759
+          },
+          "all_matched": false
+        },
+        "finite_static_reference": true,
+        "reachable_path_proven": false
+      }
+    },
+    {
+      "run": "20261230_210838_985181",
+      "scenario": "islands",
+      "first_1m_s": 28.398000000000003,
+      "opposite_before_return_m": 2.6,
+      "opposite_total_m": 3.25,
+      "return_started_s": 242.098,
+      "closing_views": [
+        {
+          "time_s": 196.198,
+          "goal": [
+            -0.4119984502301981,
+            2.658012382484866,
+            -2.3662482513057617
+          ],
+          "home_distance_m": 2.69190982158682,
+          "leg_m": 3.370672725766071,
+          "method": "sparse_visibility",
+          "estimated_path_m": 6.062582547352891,
+          "estimated_path_s": 37.65004818910093,
+          "estimated_repeat_m": 3.485009286472954,
+          "leg_targets": 157,
+          "path_targets": 439,
+          "pending_budget_s": 52.1763143303774
+        },
+        {
+          "time_s": 209.698,
+          "goal": [
+            -0.1707549405423326,
+            -0.023065769413930237,
+            -1.4621445844316403
+          ],
+          "home_distance_m": 2.2982303784612184e-16,
+          "leg_m": 2.69190982158682,
+          "method": "direct_forward",
+          "estimated_path_m": 2.69190982158682,
+          "estimated_path_s": 15.642242400614615,
+          "estimated_repeat_m": 2.193408002774446,
+          "leg_targets": 284,
+          "path_targets": 284,
+          "pending_budget_s": 37.15009858491502,
+          "arrival_pivot_checked": true
+        }
+      ],
+      "live_pivot_vetoes_s": [],
+      "final_map_yield_context": [
+        {
+          "track": 1,
+          "confirmed_s": 51.098000000000006,
+          "state": [
+            2.5011145983539076,
+            3.5310341870222093,
+            -0.4242976420227565,
+            0.6433769456673717
+          ],
+          "yields_s": [
+            51.098000000000006,
+            52.098000000000006
+          ],
+          "repeated_voxels": 414,
+          "std_m": [
+            0.04079626270764279,
+            0.26045789923721796
+          ],
+          "normal_speed_fraction": 0.05677210199713331
+        },
+        {
+          "track": 4,
+          "confirmed_s": 71.298,
+          "state": [
+            4.857419217417741,
+            5.352467472832741,
+            -0.08725513138011129,
+            0.8257588477246713
+          ],
+          "yields_s": [
+            71.298
+          ],
+          "repeated_voxels": 653,
+          "std_m": [
+            0.037504242620459934,
+            0.26614282388225274
+          ],
+          "normal_speed_fraction": 0.06539380487395252
+        },
+        {
+          "track": 6,
+          "confirmed_s": 87.394,
+          "state": [
+            5.518935298085495,
+            2.0618493943791085,
+            0.38987482697207504,
+            1.0173188542955829
+          ],
+          "yields_s": [
+            87.394
+          ],
+          "repeated_voxels": 584,
+          "std_m": [
+            0.019541635885027157,
+            0.23911842829792765
+          ],
+          "normal_speed_fraction": 0.05936826559735767
+        },
+        {
+          "track": 12,
+          "confirmed_s": 172.39800000000002,
+          "state": [
+            3.6423520338064828,
+            5.73706601062894,
+            -0.6476181729647558,
+            -0.06510185163911869
+          ],
+          "yields_s": [
+            172.698
+          ],
+          "repeated_voxels": 543,
+          "std_m": [
+            0.01366361764457361,
+            0.24219517767230866
+          ],
+          "normal_speed_fraction": 0.010888510119979123
+        }
+      ]
+    },
+    {
+      "run": "20261230_210839_502528",
+      "scenario": "oblique",
+      "first_1m_s": 69.498,
+      "opposite_before_return_m": 3.45,
+      "opposite_total_m": 3.45,
+      "return_started_s": 242.098,
+      "closing_views": [
+        {
+          "time_s": 168.198,
+          "goal": [
+            -0.17376270135777716,
+            -0.02324677018554311,
+            -3.02385234484658
+          ],
+          "home_distance_m": 6.664589960562512e-16,
+          "leg_m": 8.015365833474156,
+          "method": "direct_forward",
+          "estimated_path_m": 8.015365833474156,
+          "estimated_path_s": 42.36345949634661,
+          "estimated_repeat_m": 6.3331285597820495,
+          "leg_targets": 583,
+          "path_targets": 583,
+          "pending_budget_s": 74.19622858297969,
+          "arrival_pivot_checked": true
+        },
+        {
+          "time_s": 223.394,
+          "goal": [
+            -0.17376270135777688,
+            -0.023246770185543664,
+            -1.9327707040053796
+          ],
+          "home_distance_m": 1.4304896245381993e-16,
+          "leg_m": 1.1456079696939836,
+          "method": "direct_forward",
+          "estimated_path_m": 1.1456079696939836,
+          "estimated_path_s": 12.959821755849255,
+          "estimated_repeat_m": 0.5728039848469918,
+          "leg_targets": 12,
+          "path_targets": 12,
+          "pending_budget_s": 19.26177979717677,
+          "arrival_pivot_checked": true
+        }
+      ],
+      "live_pivot_vetoes_s": [],
+      "final_map_yield_context": []
+    }
+  ]
+}

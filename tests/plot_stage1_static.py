@@ -121,6 +121,8 @@ def draw(runs, output):
 if __name__ == '__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folders', type=Path, nargs=3)
+    parser.add_argument('--repeats', action='store_true',
+                        help='Compare three independent starts in one static layout')
     parser.add_argument('--output', type=Path, required=True)
     args=parser.parse_args()
-    draw(read_runs(args.folders),args.output)
+    draw(read_runs(args.folders,args.repeats),args.output)
