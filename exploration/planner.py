@@ -1425,6 +1425,9 @@ class Explorer:
                 # follower may take a fresh preview and evaluate its first action.
                 if self.follower.reason=='arrived' and self._prefetched_result is not None:
                     if self._consume_prefetch():cmd=self.follower.command(self.pose,self.valid,cruise_ok=self._open_straight)
+            if self.cfg.get('local_navigation') and cmd[0]>0. and recovery_command is None:
+                from .local_route import guard_departure
+                cmd=guard_departure(self,cmd)
         finally:self._checking_control=False
         if getattr(self,"_turn_count",None) is not None:
             from .glide import end_count

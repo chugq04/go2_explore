@@ -23,8 +23,8 @@ def survey_departure(e,path,info):
     authorize entry. The caller checks all legs on the current map, and the
     ordinary follower checks the braking horizon at each scan.
     """
-    if (e.goal_log or len(path)!=2 or info.get('search_space')!='forward_corridor'
-            or info.get('portal') or not e.start_region or e.max_displacement>.05):
+    if (len(path)!=2 or info.get('search_space')!='forward_corridor'
+            or info.get('portal') or not e.start_region or e.max_displacement>.10):
         return path
     a,b=path
     m=e.map
@@ -42,19 +42,43 @@ def survey_departure(e,path,info):
     xy=m.grid_to_world(ij)-a[:2]
     c,s=math.cos(a[2]),math.sin(a[2])
     along,side=xy@[c,s],xy@[-s,c]
+    # Include partially intersecting cells at the outer edge and allow for
+    # motion during the turn. The yaw controller releases within tolerance.
     need=((along>m.radius*.8)&(along<1.65*m.radius)
-          &(abs(side)>m.half_extents[1])&(abs(side)<=m.radius))
+          &(abs(side)>m.half_extents[1])&(abs(side)<=m.radius+m.resolution))
     angles=np.arctan2(side[need],along[need])
     offsets=[]
     for sign in (-1.,1.):
         group=angles[angles*sign>0.]
         if len(group):
-            offsets.append(float(np.median(group)))
+            offsets.append(sign*(float(abs(group).max())+e.follower.heading_tolerance))
     if not offsets:
         return path
     prefix=[(*a[:2],wrap(a[2]+d)) for d in offsets]
-    info['departure_survey']=dict(unknown_columns=len(angles),offsets=offsets)
+    info['departure_survey']=dict(unknown_columns=len(angles),offsets=offsets,
+                                  revision=m.revision,columns=ij[need].tolist())
     return [a,*prefix,a,b]
+
+
+def guard_departure(e,cmd):
+    """Veto an unobserved first turnaround after the survey, never authorize motion."""
+    survey=e.last_plan_info.get('departure_survey')
+    if not survey or cmd[0]<=0. or survey.get('verified'):
+        return cmd
+    m=e.map
+    i,j=np.asarray(survey['columns']).T
+    z=m.world_to_grid([0.,0.,m.ground_z+.061])[2]
+    missing=((m.free[i,j,z:z+2]==0)&(e._planning()[i,j,z:z+2]==0)).any(axis=1)
+    x,y,yaw=e.pose
+    distance=m.radius+.15*e.follower.horizon
+    q=(x+distance*math.cos(yaw),y+distance*math.sin(yaw),yaw)
+    ok=(m.revision>survey['revision'] and e.valid(e.pose,q) and pivot_safe(e,q))
+    survey.update(verified=bool(ok),check_revision=m.revision,check_time=e.now,
+                  remaining_columns=int(missing.sum()),pivot=list(q))
+    if ok:
+        return cmd
+    e.follower.reason='unsafe_swept_horizon'
+    return (0.,0.,0.)
 
 
 def regularize(points):
