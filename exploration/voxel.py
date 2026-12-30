@@ -151,7 +151,7 @@ class VoxelMap:
             flat[indices] = np.minimum(flat[indices].astype(np.uint32)+amount,
                                        np.iinfo(array.dtype).max)
 
-    def update(self, points, sensor, base_pose=None, stamp=None):
+    def update(self, points, sensor, base_pose=None, stamp=None, *, dense_ground=False):
         p = np.asarray(points, dtype=float)
         sensor = np.asarray(sensor, dtype=float)
         if p.ndim != 2 or p.shape[1] != 3 or sensor.shape != (3,) or not np.isfinite(sensor).all():
@@ -247,6 +247,22 @@ class VoxelMap:
             flat_free = np.unique(flat)
             self._increment_unique(self.free, flat_free)
             if distinct: frame_free.append(flat_free)
+        if dense_ground and distinct:
+            # Distinct measured rays ending in one floor voxel can traverse
+            # different low cells. Sample the last part of each original ray,
+            # never a ray between two returns or behind an endpoint. Keep
+            # the same endpoint margin and one free vote per scan.
+            use=valid & ground & (beam_lengths<=2.)
+            if use.any():
+                length=beam_lengths[use]
+                directions=(beam_points[use]-sensor)/length[:,None]
+                back=self.resolution*np.arange(2,81)*.125
+                xyz=beam_points[use,None,:]-back[None,:,None]*directions[:,None,:]
+                cells=self.world_to_grid(xyz)
+                keep=(back[None,:]<length[:,None]) & self._valid(cells)
+                extra=np.unique(np.ravel_multi_index(cells[keep].T,self.shape))
+                self._increment_unique(self.free,extra[self.free.ravel()[extra]==0])
+                frame_free.append(extra)
         if frame_free:
             self._increment_unique(self.free_scan_counts, np.unique(np.concatenate(frame_free)))
         if self.outlier_cleanup and stamp is not None and distinct:

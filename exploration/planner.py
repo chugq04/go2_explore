@@ -202,7 +202,8 @@ class Explorer:
         self._initial_scan_commanded=False
         self.max_displacement=max(self.max_displacement,float(np.linalg.norm(self.pose[:2]-self.start[:2])))
         self.base_height=float(sensor[2]-self.lidar_mount[2,3])
-        self.map.update(p,sensor,base_pose=pose,stamp=now)
+        self.map.update(p,sensor,base_pose=pose,stamp=now,
+                        dense_ground=bool(self.cfg.get('local_navigation')))
         if motion is not None:
             motion.layer.reconcile(self.map,p,sensor,now,motion.tracks)
         if self.camera_objective is not None:
