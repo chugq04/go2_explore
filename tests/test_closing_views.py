@@ -22,6 +22,60 @@ def setup():
 
 
 class ClosingTests(unittest.TestCase):
+    def test_measured_braking_offsets_are_only_extra_candidates(self):
+        e=setup()
+        e.cfg['local_navigation']=True
+        baseline=[2.5,2.,1.5]
+        self.assertEqual(closing_views.closing_lengths(e,2.5,5.,False),baseline)
+        extra=closing_views.closing_lengths(e,2.5,5.,True)
+        self.assertEqual(extra[0],2.5)
+        self.assertAlmostEqual(extra[1],2.5-.15*e.follower.horizon)
+        self.assertEqual(closing_views.closing_lengths(e,2.5,1.1,True),[1.1])
+        self.assertEqual(closing_views.closing_lengths(e,2.5,.1,True),[])
+        e.cfg['local_navigation']=False
+        self.assertEqual(closing_views.closing_lengths(e,2.5,5.,True),baseline)
+
+    def test_verify_early_and_nominal_pivot_for_arbitrary_heading(self):
+        e=setup()
+        for yaw in (0.,-1.3,2.4):
+            a=(-2.*math.cos(yaw),-2.*math.sin(yaw),yaw)
+            b=(0.,0.,yaw)
+            with patch('exploration.local_route.clear_pivot_disk',side_effect=[True,False]) as disk:
+                self.assertFalse(closing_views.pivot_margin(e,a,b))
+                np.testing.assert_allclose(disk.call_args_list[0].args[1],
+                    [-.12*math.cos(yaw),-.12*math.sin(yaw),yaw])
+                self.assertEqual(disk.call_args_list[1].args[1],b)
+            with patch('exploration.local_route.clear_pivot_disk',return_value=False):
+                self.assertFalse(closing_views.pivot_margin(e,a,b))
+
+    def test_live_map_can_veto_a_previously_clear_closing_pivot(self):
+        from tests.test_forward_handoffs import result
+        e=setup()
+        e.cfg['local_navigation']=True
+        path,_,info=closing_views.closing_view(e)
+        self.assertTrue(info['closing_view']['arrival_pivot_checked'])
+        with patch.object(closing_views,'pivot_margin',return_value=False):
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(e.selection_stats['status'],'CLOSING_PIVOT_LOST')
+        self.assertIsNone(e.goal)
+        self.assertIsNone(e.active_result)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_large_outward_reorientation_needs_room_at_actual_position(self):
+        from exploration.residual_views import pivot_room, fresh
+        e=setup()
+        e.cfg['local_navigation']=True
+        e.pose=np.array([-.55,0.,0.])
+        a=tuple(e.pose)
+        b=(*a[:2],2.8)
+        with patch('exploration.local_route.clear_pivot_disk',return_value=False):
+            self.assertFalse(pivot_room(e,a,b))
+            self.assertFalse(fresh(e,[a,b]))
+            self.assertTrue(pivot_room(e,b,a))
+            self.assertTrue(pivot_room(e,a,(*a[:2],.8)))
+            e.cfg['local_navigation']=False
+            self.assertTrue(pivot_room(e,a,b))
+
     def test_planner_uses_leg_without_setting_completion(self):
         from exploration.async_select import snapshot
         e=setup()
