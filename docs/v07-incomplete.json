@@ -1,0 +1,23 @@
+[
+  {
+    "run": "20261230_205725_455350",
+    "commit": "80e6e0a1db97bb88207e802cf8e268226c877214",
+    "layout": "office",
+    "traffic": null,
+    "stride": 3,
+    "budget_s": 240,
+    "local_navigation": true,
+    "exit_code": 143,
+    "result": "interrupted_missing_final_receipt",
+    "last_mission_sample_s": 168.198,
+    "last_state": "EXPLORING",
+    "launch_source_hashes_verified": true,
+    "hashes": {
+      "camera_checkpoint.npz": "abf18cfcebfd0a84b648fa0268566e0fc6a1fd0b9c3d08e0238850e544c3d714",
+      "fastlio.log": "eef9dc79523edb083b72e1e7d8126cf0f45ea92c1fc080dd4088ae843da00051",
+      "launch.json": "ea14f89395a5f81765877e073b495bd3f824cd9006af744c472f0a5d1d1aab09",
+      "mission.jsonl": "26dc42e56bfdceb6692da197e7c687a805c62cad2e7bbbcc278e12f9da5f68ef",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a"
+    }
+  }
+]

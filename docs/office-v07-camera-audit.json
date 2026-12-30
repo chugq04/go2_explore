@@ -1,0 +1,81 @@
+{
+  "run": "20261230_210114_352117",
+  "evidence": "camera_at_return.npz",
+  "evidence_sha256": "3ea75caa4a52b78aef53a36db319a11003d10e72b5a058ed2c142061527d4e71",
+  "reference_sha256": "f00f1a079d38f6666b683047ea264bd895944a36896bfc192c377088a3b4ecf1",
+  "evaluation_only": true,
+  "frames": 1200,
+  "finite_static_reference": true,
+  "reachable_path_proven": false,
+  "diagnostic_band_proxy": {
+    "floor": {
+      "targets": 8548,
+      "matched": 7670,
+      "missing": 878,
+      "fraction": 0.8972859148338793,
+      "components": 40,
+      "largest_cells": 195
+    },
+    "under_desks": {
+      "targets": 1460,
+      "matched": 1063,
+      "missing": 397,
+      "fraction": 0.7280821917808219,
+      "components": 16,
+      "largest_cells": 158
+    },
+    "nonfloor": {
+      "targets": 15280,
+      "matched": 10990,
+      "missing": 4290,
+      "fraction": 0.7192408376963351,
+      "components": 142,
+      "largest_cells": 797
+    }
+  },
+  "height_separated": {
+    "floor": {
+      "targets": 8548,
+      "matched": 7659,
+      "missing": 889,
+      "fraction": 0.8959990641085634,
+      "components": 42,
+      "largest_cells": 195
+    },
+    "under_desks": {
+      "targets": 1460,
+      "matched": 1055,
+      "missing": 405,
+      "fraction": 0.7226027397260274,
+      "components": 19,
+      "largest_cells": 158
+    },
+    "nonfloor": {
+      "targets": 15280,
+      "matched": 10943,
+      "missing": 4337,
+      "fraction": 0.7161649214659686,
+      "components": 144,
+      "largest_cells": 798
+    },
+    "all_matched": false
+  },
+  "run_state": "PARTIAL_UNRESOLVED",
+  "home_reached": false,
+  "physics": {
+    "contacts": [],
+    "steps": 127250,
+    "fell": false,
+    "performance": {
+      "traffic_closest": null,
+      "wall_s": 251.67167297098786,
+      "sim_s": 254.5000000004871,
+      "real_time_factor": 1.0112381619914184,
+      "planning_wait_wall_s": 92.49475637282012,
+      "render_p95_ms": null,
+      "sensor_p95_ms": 0.8376919053262099,
+      "physics_p95_ms": 0.16784701729193327
+    }
+  },
+  "estimated_m": 28.53935661389338
+}
