@@ -39,6 +39,30 @@ def choose(e):
 
 
 class AdaptiveTests(unittest.TestCase):
+    def test_finish_ranks_another_view_before_submitting_a_rejected_uturn(self):
+        from exploration.mission_progress import corridor_retrace
+        for yaw in (.7,-2.6):
+            e=fixture(yaw)
+            e.cfg['local_navigation']=True
+            e.now=214.
+            e.camera_objective.targets.fill(True)
+            e.history=[[200+i,d*math.cos(yaw),d*math.sin(yaw),yaw]
+                       for i,d in enumerate(np.linspace(0.,1.2,13))]
+            e.pose=np.array(e.history[-1][1:])
+            e.map.current_pose=(*e.pose,0.)
+            with patch.dict(e.cfg,penalize_retrace=False):
+                old,_,old_info=aisle.finishing_view(e)
+            self.assertTrue(corridor_retrace(e,old,old_info))
+            path,gain,info=aisle.finishing_view(e)
+            self.assertGreater(e.selection_stats['finishing_retraces'],0)
+            self.assertGreater(gain,0)
+            self.assertFalse(corridor_retrace(e,path,info))
+            self.assertFalse(e._apply_selection_result(dict(result(e,old),info=old_info)))
+            self.assertEqual(e.selection_stats['status'],'CORRIDOR_RETRACE_REJECTED')
+            self.assertIsNone(e.goal)
+            self.assertIsNone(e.active_result)
+            self.assertFalse(e.camera_coverage.records)
+
     def test_refine_between_rays_before_reversal(self):
         for yaw,sign in ((.4,1),(-2.96,-1)):
             e=fixture(yaw)

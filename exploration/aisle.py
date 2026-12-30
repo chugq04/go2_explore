@@ -75,6 +75,7 @@ def finishing_view(e):
     No turn alone, arrival, budget estimate, or ray prediction ends a mission.
     A separate return planner still has to find a route when requested.
     """
+    from .mission_progress import corridor_retrace
     from .visual_route import predict,path_samples,target_keys,deficits
     left=budget_left(e)
     if not e.boundary_trusted or not 2.5<left<=28.:
@@ -86,6 +87,7 @@ def finishing_view(e):
         return None
     direct=math.atan2(delta[1],delta[0])
     turn=wrap(direct-start[2])
+    info=dict(search_space='homeward_camera_view')
     options=[]
     for yaw in dict.fromkeys((direct,start[2],wrap(direct+.38),wrap(direct-.38),
                               wrap(start[2]+np.clip(turn,-.8,.8)))):
@@ -106,6 +108,13 @@ def finishing_view(e):
                 continue
             route=path+[q] if d else path
             if not open_leg(e,route):
+                continue
+            # Rank only survey legs that could survive the live handoff.
+            # Otherwise the best-scoring U-turn can starve every alternative.
+            # The independent return controller need not follow this preference.
+            if e.cfg.get('penalize_retrace') and corridor_retrace(e,route,info):
+                stats=e.selection_stats
+                stats['finishing_retraces']=stats.get('finishing_retraces',0)+1
                 continue
             options.append((route,estimate,saved))
     if not options:
@@ -128,8 +137,7 @@ def finishing_view(e):
                 from .glide import finish_exit
                 if not finish_exit(e,path):
                     continue
-            info=dict(search_space='homeward_camera_view',predicted_targets=count,
-                      estimated_s=estimate,remaining_s=left,score=score)
+            info.update(predicted_targets=count,estimated_s=estimate,remaining_s=left,score=score)
             e.selection_stats.update(status='SELECTED_HOMEWARD_VIEW')
             return path,float(count),info
     return None

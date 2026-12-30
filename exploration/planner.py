@@ -556,6 +556,7 @@ class Explorer:
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
+            finishing_retraces=result.get('selection',{}).get('finishing_retraces',0),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
             portal_scan=result.get('selection',{}).get('portal_scan'),
