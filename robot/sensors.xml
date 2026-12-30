@@ -1,0 +1,24 @@
+<mujocoinclude>
+  <!-- From robot_mount and camera_lidar. Geometry and inertias approximate the housings. -->
+  <geom name="sensor_bracket" type="box" pos=".139 0 .093" size=".038 .036 .033" mass="0" group="2" rgba=".12 .14 .16 1"/>
+  <body name="lidar_mount" pos="0.16107 0 0.13834" xyaxes="0.8660254037844387 0 -0.4999999999999999 0 1 0">
+    <inertial pos="0 0 .024" mass=".30" diaginertia=".00049 .00049 .00034"/>
+    <site name="lidar" pos="-0 0 0.047" size=".002" rgba="0 0 0 0"/>
+    <site name="mid360_imu" pos="0.011 0.02329 0.00288" size=".002" rgba="0 0 0 0"/>
+    <geom type="box" pos="0 0 -.004" size=".035 .035 .004" mass="0" group="2" rgba=".14 .16 .18 1"/>
+    <geom type="box" pos="0 0 .015" size=".0325 .0325 .015" mass="0" group="2" rgba=".79 .80 .81 1"/>
+    <geom type="cylinder" pos="0 0 .0445" size=".0315 .0145" mass="0" group="2" rgba=".055 .083 .107 1"/>
+    <geom type="cylinder" pos="0 0 .059" size=".030 .001" mass="0" group="2" rgba=".17 .19 .22 1"/>
+  </body>
+  <body name="depth_mount" pos="0.211300787036866 0.03950037605024111 0.1092117148391461" xyaxes="0.9999384833450451 -0.01074686454221148 0.00274489127711954 0.01074136702491563 0.9999402901494602 0.002009768705741986">
+    <inertial pos="-.014 -.035 -.006" mass=".08" diaginertia=".000065 .000015 .000061"/>
+    <camera name="realsense" xyaxes="0 -1 0 0 0 1" resolution="640 480" sensorsize="6.4 4.8"
+            focalpixel="603.4664916992188 602.9514770507812" principalpixel="1.5426025390625 9.009796142578125"/>
+    <geom type="box" pos="-.028 -.035 -.008" size=".013 .028 .010" mass="0" group="2" rgba=".15 .17 .18 1"/>
+    <geom type="box" pos="-.014 -.035 0" size=".012 .045 .0125" mass="0" group="2" rgba=".80 .81 .81 1"/>
+    <geom type="box" pos="-.002 -.035 0" size=".001 .044 .0105" mass="0" group="2" rgba=".07 .08 .10 1"/>
+    <geom type="cylinder" fromto="-.002 0 0 0 0 0" size=".005" mass="0" group="2" rgba=".14 .29 .36 1"/>
+    <geom type="cylinder" fromto="-.002 -.018 0 0 -.018 0" size=".005" mass="0" group="2" rgba=".14 .29 .36 1"/>
+    <geom type="cylinder" fromto="-.002 -.068 0 0 -.068 0" size=".005" mass="0" group="2" rgba=".14 .29 .36 1"/>
+  </body>
+</mujocoinclude>

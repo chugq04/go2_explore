@@ -1,0 +1,94 @@
+"""Closing a survey is a planning preference, never a mission transition."""
+import math
+import unittest
+from unittest.mock import patch
+
+import numpy as np
+
+from exploration import closing_views
+from exploration.home_field import HomeField
+from tests.test_adaptive_route import fixture
+
+
+def setup():
+    e=fixture()
+    e.pose=np.array([-2.5,0.,0.])
+    e.map.current_pose=(*e.pose,0.)
+    e.history=[[1.,0.,0.,math.pi/2],[182.,-2.5,-.9,math.pi/2],[189.,-2.5,0.,0.],[190.,*e.pose]]
+    e.now=210.
+    e._home_field=HomeField(e,np.full(e.grid['obstacle'].shape,2.),e.grid['supported'])
+    e._home_cost=e._home_field.estimate(e.pose[:2])
+    return e
+
+
+class ClosingTests(unittest.TestCase):
+    def test_planner_uses_leg_without_setting_completion(self):
+        from exploration.async_select import snapshot
+        e=setup()
+        s=snapshot(e)
+        with patch('exploration.row_route.propose',side_effect=AssertionError), \
+             patch('exploration.adaptive_route.propose',side_effect=AssertionError):
+            self.assertGreater(s._select(),0.)
+        self.assertEqual(s.selection_stats['status'],'SELECTED_CLOSING_VIEW')
+        self.assertTrue(s.last_plan_info['closing_view']['leg_targets'])
+        self.assertFalse(s.last_plan_info['guarded_preview'])
+        self.assertIsNone(s.active_result)
+        self.assertIsNone(e.goal)
+        self.assertEqual(e.camera_coverage.frames,0)
+
+    def test_real_observed_direct_route_does_not_trigger_return(self):
+        e=setup()
+        path,gain,info=closing_views.closing_view(e)
+        self.assertTrue(info['closing_view']['leg_targets'])
+        self.assertEqual(info['search_space'],'forward_corridor')
+        self.assertTrue(info['adaptive'])
+        self.assertEqual(len(path),2)
+        self.assertGreater(gain,0)
+        self.assertTrue(all(e.valid(a,b) for a,b in zip(path,path[1:])))
+        self.assertIsNone(e.active_result)
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_no_early_switch_or_unknown_home_approval(self):
+        e=setup()
+        with patch.object(closing_views,'plan_return',side_effect=AssertionError):
+            e.now=45.
+            self.assertIsNone(closing_views.closing_view(e))
+            e.now=210.
+            e.boundary_trusted=False
+            self.assertIsNone(closing_views.closing_view(e))
+        e.boundary_trusted=True
+        e.map.free.fill(0)
+        self.assertIsNone(closing_views.closing_view(e))
+
+    def test_no_lookahead_motion_or_double_counting(self):
+        e=setup()
+        via=(-1.5,0.,0.)
+        path=[tuple(e.pose),via,(0.,0.,0.)]
+        with patch.object(closing_views,'plan_return',return_value=(path,dict(method='guide'))):
+            proposal=closing_views.closing_view(e)
+            self.assertEqual(proposal[0][-1],via)
+            self.assertLess(proposal[2]['length_m'],2.5)
+            e.camera_objective.targets.fill(False)
+            self.assertIsNone(closing_views.closing_view(e))
+
+    def test_no_partial_roof_or_blind_motion(self):
+        e=setup()
+        e.grid['overhead'][tuple(e.map.world_to_grid([-1.4,0.]))]=True
+        self.assertIsNone(closing_views.closing_view(e))
+        e.grid['overhead'].fill(False)
+        with patch('exploration.adaptive_route.reserve',return_value=False):
+            self.assertIsNone(closing_views.closing_view(e))
+
+    def test_arc_preference_requires_open_space_and_a_preview(self):
+        from tests.test_curve import setup as curve
+        for sign in (-1,1):
+            e=curve(sign)
+            e._physical_pose=np.array([-1.45,0.,0.])
+            path=e._prefetched_result['path']
+            self.assertFalse(closing_views.arc_available(e,path))
+            e._prefetch_anchor=e.goal
+            self.assertTrue(closing_views.arc_available(e,path))
+            e.grid['known_free'].fill(False)
+            self.assertFalse(closing_views.arc_available(e,path))
+            self.assertIsNone(e.corners.active)

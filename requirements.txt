@@ -1,0 +1,7 @@
+# Tested with Python 3.8.20 (unitree-rl); for a new environment use Python 3.10 or 3.11.
+mujoco==3.2.3
+numpy>=1.20,<2
+Pillow>=9
+scipy>=1.7
+# Only used by import_sensors.py to refresh the bundled calibration.
+PyYAML>=5.4

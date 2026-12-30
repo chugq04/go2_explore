@@ -1,0 +1,24 @@
+__pycache__/
+*.py[cod]
+.venv/
+MUJOCO_LOG.TXT
+samples/
+mapping_output/
+*.zip
+tests/body_envelope_results/profile_data.npz
+
+# Local build, historical handoff, experiment logs and rollback worktrees.
+/Codex_Handoff/
+/exports/
+/go2_office/
+/previews/
+/lio_ws/build/
+/lio_ws/install/
+/lio_ws/log/
+/versions/
+/*.log
+/*.png
+/*.jpg
+/camera_*.json
+/tests/*/
+/tests/coverage_repeatability.json

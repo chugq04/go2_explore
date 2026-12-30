@@ -1,0 +1,12 @@
+{
+  "description": "Frozen source identity for empirical Go2 shape profiles; environment files are deliberately NOT constraints",
+  "source_sha256": {
+    "robot/go2.xml": "6171ca62cd5e8f33e5f5e961bd116be41574b6713c5ccfe0b8197b9203466b83",
+    "robot/sensors.xml": "2d1ef3909fcb84640a89ef05bf4a45005b59af762de402adf8232b91dfbc37a4",
+    "locomotion.py": "a90a0fba97e32846e7f11ab847185b24d896a8474d403f06300c089b9932337d"
+  },
+  "limits": {
+    "low_speed_straight": "|vx|<=0.15 m/s, vy=wz=0; empirical sampled-state enclosure plus declared margins",
+    "general_slow": "vx or vy within 0.15 m/s or yaw within 0.20 rad/s, separately; no mixed arcs"
+  }
+}

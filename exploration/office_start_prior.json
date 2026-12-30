@@ -1,0 +1,31 @@
+{
+  "resolution": 0.05,
+  "map_extent_m": 20.0,
+  "max_duration_s": 90.0,
+  "min_fraction": 0.97,
+  "stable_seconds": 5.0,
+  "speed_mps": 0.15,
+  "yaw_speed_rps": 0.2,
+  "planning_interpolation_m": 0.0,
+  "support_radius_m": 0.12,
+  "robot_half_extents_m": [
+    0.4,
+    0.25
+  ],
+  "robot_height_m": [
+    0.06,
+    0.65
+  ],
+  "body_envelope": "general_slow",
+  "boundary_method": "upper_walls",
+  "known_start_region": {
+    "radius_m": 0.8,
+    "height_m": 0.7
+  },
+  "task_bounds": null,
+  "boundary_trusted": false,
+  "candidate_min_gain_m2": 0.1,
+  "no_progress_partial_s": 25.0,
+  "async_selection": true,
+  "coverage_period_s": 0.5
+}

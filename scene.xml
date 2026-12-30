@@ -1,0 +1,5 @@
+<mujoco model="Go2 | Office navigation">
+  <include file="robot/go2.xml"/>
+  <compiler meshdir="robot/assets"/>
+  <include file="office.xml"/>
+</mujoco>

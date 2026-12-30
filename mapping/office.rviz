@@ -1,0 +1,134 @@
+Panels:
+  - Class: rviz_common/Displays
+    Name: Displays
+Visualization Manager:
+  Class: ""
+  Displays:
+    - Class: rviz_default_plugins/Grid
+      Name: Ground (1 m)
+      Enabled: true
+      Cell Size: 1
+      Plane Cell Count: 24
+      Color: 93; 115; 134
+      Alpha: 0.35
+      Plane: XY
+      Reference Frame: <Fixed Frame>
+      Value: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: FAST-LIO2 map
+      Enabled: true
+      Alpha: 1
+      Color Transformer: AxisColor
+      Position Transformer: XYZ
+      Axis: Z
+      Use Fixed Frame: true
+      Autocompute Value Bounds:
+        Value: false
+        Min Value: -0.35
+        Max Value: 2.2
+      Style: Flat Squares
+      Size (m): 0.033
+      Size (Pixels): 3
+      Decay Time: 0
+      Topic:
+        Value: /office/map
+        Depth: 1
+        Durability Policy: Transient Local
+        Reliability Policy: Reliable
+        History Policy: Keep Last
+      Value: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Latest scan
+      Enabled: true
+      Alpha: 0.7
+      Color Transformer: FlatColor
+      Color: 202; 241; 255
+      Position Transformer: XYZ
+      Style: Points
+      Size (Pixels): 1
+      Decay Time: 0
+      Topic:
+        Value: /office/scan
+        Depth: 1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Value: true
+    - Class: rviz_default_plugins/Path
+      Name: Estimated path
+      Enabled: true
+      Color: 255; 211; 68
+      Line Style: Billboards
+      Line Width: 0.048
+      Alpha: 1
+      Topic:
+        Value: /office/path
+        Depth: 1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Value: true
+    - Class: rviz_default_plugins/Marker
+      Name: Go2 (LIO pose)
+      Enabled: true
+      Topic:
+        Value: /office/go2
+        Depth: 5
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Value: true
+    - Class: rviz_default_plugins/PointCloud2
+      Name: Full raw Laser_map (incl ceiling)
+      Enabled: false
+      Alpha: 1
+      Color Transformer: AxisColor
+      Axis: Z
+      Position Transformer: XYZ
+      Use Fixed Frame: true
+      Style: Points
+      Size (Pixels): 2
+      Decay Time: 0
+      Topic:
+        Value: /Laser_map
+        Depth: 1
+        Durability Policy: Volatile
+        Reliability Policy: Reliable
+      Value: false
+    - Class: rviz_default_plugins/TF
+      Name: TF
+      Enabled: false
+      Value: false
+  Enabled: true
+  Global Options:
+    Background Color: 19; 27; 38
+    Fixed Frame: world
+    Frame Rate: 25
+  Name: root
+  Tools:
+    - Class: rviz_default_plugins/Interact
+    - Class: rviz_default_plugins/MoveCamera
+    - Class: rviz_default_plugins/Select
+    - Class: rviz_default_plugins/FocusCamera
+  Transformation:
+    Current:
+      Class: rviz_default_plugins/TF
+  Value: true
+  Views:
+    Current:
+      Class: rviz_default_plugins/Orbit
+      Distance: 16.8
+      Focal Point:
+        X: 3.53
+        Y: 3.32
+        Z: 0.88
+      Name: Current View
+      Pitch: 1.12
+      Target Frame: <Fixed Frame>
+      Value: Orbit (rviz_default_plugins)
+      Yaw: 4.71239
+    Saved: ~
+Window Geometry:
+  Height: 860
+  Width: 940
+  X: 960
+  Y: 54
+  Hide Left Dock: true
+  Hide Right Dock: true

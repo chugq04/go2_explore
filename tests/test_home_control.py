@@ -1,0 +1,141 @@
+"""Home mission lifecycle with deterministic asynchronous planner completion."""
+import json
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+import numpy as np
+from exploration.planner import Explorer
+from exploration.home_control import HomeControl
+from exploration.recovery import StopEvidence
+
+
+def make():
+    cfg=json.loads((Path(__file__).parents[1]/'exploration/config.json').read_text())
+    cfg.update(map_extent_m=6.,async_selection=False,allow_reverse=False,
+               home_timeout_s=30.,home_stall_timeout_s=10.)
+    e=Explorer(cfg,(0.,0.,0.));e.map.free.fill(1);e.map.support_hits.fill(3)
+    e.grid=e.map.query_2d();e.pose=np.array([1.,0.,np.pi]);e.began=0.
+    e.motion_evidence=StopEvidence(.8,(0.,0.,0.),True,True)
+    return e
+
+
+def wait_reply(controller):
+    controller._thread.join(timeout=3.)
+    if controller._thread.is_alive():raise AssertionError('Test planner did not finish')
+
+
+def direct(state,max_wall_s=8.):
+    return [tuple(state.pose),(0.,0.,np.pi)],{'reason':'clear'}
+
+
+class HomeTests(unittest.TestCase):
+    def test_start_invalidates_old_route_and_saves_home(self):
+        e=make();e.goal=np.array([2.,0.,0.]);e.follower.set_path([(1,0,0),(2,0,0)])
+        c=HomeControl(e);epoch=e._route_epoch;c.start(0.,'budget')
+        self.assertIsNone(e.goal);self.assertGreater(e._route_epoch,epoch)
+        e.start[:]=5.;np.testing.assert_array_equal(c.home,[0,0,0])
+        self.assertEqual(c.last_command,(0.,0.,0.));c.close()
+
+    def test_fresh_snapshot_background_and_live_horizon(self):
+        e=make();c=HomeControl(e);seen=[]
+        def planner(state,max_wall_s):
+            seen.append(state);self.assertIsNot(state.map,e.map)
+            self.assertFalse(np.shares_memory(state.map.hits,e.map.hits))
+            self.assertFalse(state.follower.allow_reverse)
+            return direct(state)
+        with patch('exploration.home_control.plan_return',side_effect=planner):
+            c.start(0.,'complete');self.assertEqual(c.step(.1),(0,0,0));wait_reply(c)
+            command=c.step(.2);self.assertGreater(command[0],0);self.assertEqual(c.phase,'following')
+            e.map.hits[tuple(e.map.world_to_grid([.5,0,.3]))]=3
+            self.assertEqual(c.step(.3),(0,0,0))
+        self.assertEqual(len(seen),1);c.close()
+
+    def test_success_requires_radius_and_continuous_stop_evidence(self):
+        e=make();e.pose=np.array([.14,0.,0.]);c=HomeControl(e);c.start(0.,'complete')
+        self.assertEqual(c.step(.1),(0,0,0));self.assertFalse(c.success)
+        e.motion_evidence=StopEvidence(.8,(.03,0,0),True,True)
+        c.step(1.);self.assertFalse(c.done)
+        e.motion_evidence=StopEvidence(.59,(0,0,0),True,True);c.step(1.1);self.assertFalse(c.done)
+        e.motion_evidence=StopEvidence(.7,(0,0,0),False,True);c.step(1.2);self.assertFalse(c.done)
+        e.motion_evidence=StopEvidence(.7,(0,0,0),True,True);c.step(1.3)
+        self.assertTrue(c.success);self.assertTrue(c.done);self.assertEqual(c.phase,'succeeded')
+        self.assertEqual(c.step(2.),(0,0,0));json.dumps(c.report())
+
+    def test_leaving_radius_resets_settle_timer(self):
+        e=make();e.pose=np.zeros(3);c=HomeControl(e);c.start(0.,'complete');c.step(.1)
+        e.pose=np.array([.16,0.,0.])
+        with patch.object(c,'_submit'):c.step(.5)
+        e.pose=np.zeros(3);c.step(.6);c.step(.9);self.assertFalse(c.success)
+        c.step(1.21);self.assertTrue(c.success)
+
+    def test_no_motion_evidence_never_claims_success(self):
+        e=make();e.pose=np.zeros(3);e.motion_evidence=None;c=HomeControl(e);c.start(0.,'budget')
+        c.step(.1);c.step(2.);self.assertFalse(c.done)
+        c.step(31.);self.assertTrue(c.done);self.assertFalse(c.success)
+        self.assertEqual(c.report()['failure_reason'],'return_timeout')
+
+    def test_manual_and_fault_are_terminal_zero(self):
+        for flag,value in [('manual',True),('fault','contact')]:
+            e=make();c=HomeControl(e);c.start(0.,'done');setattr(e,flag,value)
+            self.assertEqual(c.step(.1),(0,0,0));self.assertTrue(c.done);self.assertFalse(c.success)
+
+    def test_unsafe_current_fails_without_masking_occupied(self):
+        e=make();cell=tuple(e.map.world_to_grid([1.,0.,.3]));e.map.hits[cell]=3
+        c=HomeControl(e);c.start(0.,'done');c.step(.1)
+        self.assertTrue(c.done);self.assertEqual(c.report()['failure_reason'],'current_pose_unsafe')
+        self.assertEqual(e.map.hits[cell],3)
+
+    def test_stale_start_result_is_not_executed(self):
+        e=make();c=HomeControl(e)
+        with patch('exploration.home_control.plan_return',side_effect=direct):
+            c.start(0.,'done');c.step(.1);wait_reply(c);e.pose[1]=.15
+            self.assertEqual(c.step(.2),(0,0,0))
+        self.assertEqual(c.phase,'replan_wait');c.close()
+
+    def test_map_change_rejects_background_path(self):
+        e=make();c=HomeControl(e)
+        with patch('exploration.home_control.plan_return',side_effect=direct):
+            c.start(0.,'done');c.step(.1);wait_reply(c)
+            e.map.hits[tuple(e.map.world_to_grid([.5,0,.3]))]=1
+            self.assertEqual(c.step(.2),(0,0,0))
+        self.assertEqual(c.phase,'replan_wait');c.close()
+
+    def test_reverse_path_is_rejected_even_if_checker_would_accept_it(self):
+        e=make();e.pose[2]=0.;c=HomeControl(e)
+        with patch('exploration.home_control.plan_return',return_value=([(1,0,0),(0,0,0)],{'reason':'clear'})):
+            c.start(0.,'done');c.step(.1);wait_reply(c);self.assertEqual(c.step(.2),(0,0,0))
+        self.assertEqual(c.phase,'replan_wait');c.close()
+
+    def test_no_path_retries_then_explicit_failure(self):
+        e=make();e.cfg['home_max_plan_attempts']=2;c=HomeControl(e)
+        with patch('exploration.home_control.plan_return',return_value=([],{'reason':'search_budget'})):
+            c.start(0.,'budget');c.step(.1);wait_reply(c);c.step(.2)
+            c.step(1.2);wait_reply(c);c.step(1.3);c.step(2.3)
+        self.assertTrue(c.done);self.assertEqual(c.report()['failure_reason'],'return_plan_attempts_exhausted')
+
+    def test_stall_timeout_does_not_loop_forever(self):
+        e=make();c=HomeControl(e);c.start(0.,'done')
+        with patch.object(c,'_submit'):c.step(.1);c.step(10.1)
+        self.assertTrue(c.done);self.assertEqual(c.report()['failure_reason'],'return_stalled')
+
+    def test_close_nonblocking_and_late_result_never_restarts(self):
+        e=make();c=HomeControl(e);gate=threading.Event()
+        def planner(state,max_wall_s):gate.wait(2.);return direct(state)
+        with patch('exploration.home_control.plan_return',side_effect=planner):
+            c.start(0.,'done');c.step(.1);began=time.perf_counter();c.close()
+            self.assertLess(time.perf_counter()-began,.1);gate.set();wait_reply(c)
+            self.assertEqual(c.step(1.),(0,0,0));self.assertFalse(c.success)
+
+    def test_reverse_clock_fails(self):
+        e=make();c=HomeControl(e);c.start(2.,'done');c.step(1.)
+        self.assertEqual(c.report()['failure_reason'],'invalid_or_reversed_clock')
+
+    def test_actual_strict_return_planner(self):
+        e=make();c=HomeControl(e);c.start(0.,'done');c.step(.1);wait_reply(c)
+        self.assertGreater(c.step(.2)[0],0.)
+        self.assertEqual(c.report()['last_plan']['acceptance'],'latest_map_verified');c.close()
+
+
+if __name__=='__main__':unittest.main()

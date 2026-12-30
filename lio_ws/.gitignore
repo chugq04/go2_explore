@@ -1,0 +1,6 @@
+/build/
+/install/
+/log/
+/.home/
+/.tmp/
+__pycache__/
