@@ -130,6 +130,24 @@ def guard_departure(e,cmd):
     q=(x+distance*math.cos(yaw),y+distance*math.sin(yaw),yaw)
     disk=fresh and clear_pivot_disk(e,q)
     ok=disk or (fresh and pivot_safe(e,q))
+    if (not ok and fresh and v<=.15 and e.last_plan_info.get('search_space')=='departure_pivot'
+            and e.now>getattr(e,'_moving_until',-math.inf)):
+        # A measured forward escape can bridge a gap in TURNING space.
+        # It must be on this leg, before its endpoint, and remain entirely
+        # traversable both ways. No predicted pivot grants a turn in place.
+        u=np.array([math.cos(yaw),math.sin(yaw)])
+        back=wrap(yaw+math.pi)
+        for gap in (m.radius*.5,m.radius):
+            if np.subtract(e.goal[:2],q[:2])@u<gap:
+                continue
+            end=(*np.add(q[:2],gap*u),yaw)
+            brake=(*np.add(end[:2],distance*u),yaw)
+            if (clear_pivot_disk(e,end) and bypass_reserve(e,q,brake)
+                    and aisle.open_leg(e,[q,brake]) and e.valid(q,brake)
+                    and e.valid((*end[:2],back),(*e.pose[:2],back))):
+                ok=True
+                e.last_plan_info['escape_checks']+=1
+                break
     if survey and ('verified' not in survey or not ok):
         survey.update(verified=bool(ok),check_revision=m.revision,check_time=e.now,
                       remaining_columns=sum(survey_remaining(e,g) for g in survey['groups']),
@@ -140,6 +158,40 @@ def guard_departure(e,cmd):
                                 revision=m.revision,rejection=e.last_rejection if fresh else 'stale'))
     e.follower.reason='unsafe_swept_horizon'
     return (0.,0.,0.)
+
+
+def departure_pivot(e,target):
+    """Find a nearby observation with turning space away from unseen flanks."""
+    m=e.map
+    a=tuple(e.pose)
+    delta=np.subtract(target[:2],a[:2])
+    heading=math.atan2(delta[1],delta[0])
+    length=min(1.5*m.radius,float(np.linalg.norm(delta)))
+    span=math.ceil((length+m.radius)/m.resolution)+1
+    centre=m.world_to_grid(a[:2])
+    lo=np.maximum(0,centre-span)
+    hi=np.minimum(m.shape[:2],centre+span+1)
+    z=m.world_to_grid([0.,0.,m.ground_z+.061])[2]
+    slab=np.s_[lo[0]:hi[0],lo[1]:hi[1],z:z+2]
+    bad=((e._planning()[slab]==0)|(m.hits[slab]>0)).any(axis=2)
+    points=m.grid_to_world(np.argwhere(bad)+lo)-a[:2]
+    if not len(points):
+        return [],dict(reason='no_flank_constraint')
+    choices=[]
+    for offset in np.linspace(-.52,.52,27):
+        yaw=wrap(heading+offset)
+        unit=np.array([math.cos(yaw),math.sin(yaw)])
+        along=(points@unit).clip(0.,length)
+        gap=np.linalg.norm(points-along[:,None]*unit,axis=1).min()
+        pivot=(*a[:2],yaw)
+        end=(*np.add(a[:2],length*unit),yaw)
+        if gap>=m.radius and clear_pivot_disk(e,end):
+            choices.append((gap-.035*abs(offset),[a,pivot,end]))
+    for merit,path in sorted(choices,reverse=True)[:5]:
+        if reserve(e,path):
+            return path,dict(search_space='departure_pivot',reason='clear',
+                             postponed_target=list(target),escape_checks=0,merit=merit)
+    return [],dict(reason='no_verified_departure_pivot')
 
 
 def regularize(points):
@@ -279,10 +331,15 @@ def schedule(e):
 
 
 def worker(e):
-    path,info = reconnect(e,e._repair_goal)
+    if (len(e.local_repairs)>=2 and e.local_repairs[-2].get('reason')=='turnaround_unverified'
+            and e.start_region is not None and e.max_displacement<e.start_region.radius):
+        path,info=departure_pivot(e,e._repair_goal)
+    else:
+        path,info = reconnect(e,e._repair_goal)
     e.follower.set_path(path)
     e.goal = np.asarray(path[-1]) if path else None
     e.last_plan_info = info
-    e.selection_stats = dict(status='LOCAL_REPAIRED' if path else 'LOCAL_RESELECT',
+    status='DEPARTURE_PIVOT' if info.get('search_space')=='departure_pivot' else 'LOCAL_REPAIRED'
+    e.selection_stats = dict(status=status if path else 'LOCAL_RESELECT',
                              reason=info['reason'],searched_all=False)
     return 0.

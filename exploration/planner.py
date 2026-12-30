@@ -656,7 +656,7 @@ class Explorer:
         # against the latest map before replacing the current path.
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):
             self.selection_stats['status']='LATEST_MAP_RECHECK_FAILED';return False
-        if result['info'].get('search_space')=='local_reconnection':
+        if result['info'].get('search_space') in ('local_reconnection','departure_pivot'):
             from .local_route import reserve
             if not reserve(self,path):
                 self.selection_stats['status']='LOCAL_RESERVE_LOST'
