@@ -15,6 +15,7 @@ class TransientLayer:
         self.recent = []
         self.last = -np.inf
         self.registered = 0
+        self.onset_registered = 0
         self.cleared = []
 
     def reconcile(self,m,points,sensor,t,tracks):
@@ -24,22 +25,33 @@ class TransientLayer:
         points = points[np.isfinite(points).all(axis=1)]
         # Retain short lidar gaps for *bracketed* association. Future
         # predictions cannot nominate or free any surface.
-        self.recent = [(stamp,p) for stamp,p in self.recent if t-stamp <= .31]
+        self.recent = [frame for frame in self.recent if t-frame[0] <= .31]
         if tracks:
-            self.recent.append((t,points))
+            # A track needs multiple associated detections before motion can
+            # be established. Keep the measured centres from that interval.
+            # A prediction without a detection cannot nominate an onset hit.
+            tentative = {a.number:(a.detection[1].copy(),a.radius) for a in tracks
+                         if not a.moving and a.last == t}
+            self.recent.append((t,points,tentative))
         for a in tracks:
             if (not a.moving or a.last != t or np.linalg.norm(a.x[2:]) < .19
                     or t-a.born < .19):
                 continue
-            for stamp,cloud in self.recent:
+            for stamp,cloud,tentative in self.recent:
                 centre = a.x[:2]
-                if stamp != t:
+                radius = a.radius
+                onset = a.number in tentative
+                if onset:
+                    # Use each exact detection once, only after confirmation
+                    # by the same track. Start counting through beams now.
+                    centre,radius = tentative.pop(a.number)
+                elif stamp != t:
                     prev = getattr(a,'previous_detection',None)
                     if prev is None or not prev[0]<stamp<t or t-prev[0]>.31:
                         continue
                     centre = prev[1]+(stamp-prev[0])/(t-prev[0])*(a.detection[1]-prev[1])
                 use = ((cloud[:,2] > m.floor_tolerance) & (cloud[:,2] < 1.95)
-                       & (np.linalg.norm(cloud[:,:2]-centre,axis=1) < min(.4,a.radius+.055)))
+                       & (np.linalg.norm(cloud[:,:2]-centre,axis=1) < min(.4,radius+.055)))
                 ids = m.world_to_grid(cloud[use])
                 keys = np.unique(np.ravel_multi_index(ids[m._valid(ids)].T,m.shape))
                 for k in keys:
@@ -50,6 +62,7 @@ class TransientLayer:
                         continue
                     if k not in self.pending:
                         self.registered += 1
+                        self.onset_registered += int(onset)
                     self.pending[k] = [stamp,meta['frame_count'],int(m.free_scan_counts.flat[k]),0,a.number]
         if not self.pending:
             return
@@ -97,5 +110,5 @@ class TransientLayer:
             del self.pending[k]
 
     def report(self):
-        return dict(registered=self.registered,pending=len(self.pending),
+        return dict(registered=self.registered,onset_registered=self.onset_registered,pending=len(self.pending),
                     cleared_count=len(self.cleared),proofs=self.cleared)

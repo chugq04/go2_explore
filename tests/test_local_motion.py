@@ -153,6 +153,51 @@ class EvidenceTests(unittest.TestCase):
             self.beam(2.+.1*i)
         self.assertTrue(self.m.hits[self.cell])
 
+    def test_measured_onset_waits_for_motion_and_new_through_beams(self):
+        from exploration.local_motion import Track
+        track=Track(4,self.hit[0,:2],.26,1.)
+        self.scan(self.hit,1.,[track])
+        self.assertFalse(self.layer.pending)
+        track.predict(1.1)
+        track.update(self.hit[0,:2]+[0.,.07],.26)
+        self.scan(self.hit,1.1,[track])
+        self.assertFalse(self.layer.pending)
+        track.predict(1.2)
+        track.update(self.hit[0,:2]+[0.,.14],.26)
+        self.assertTrue(track.moving)
+        self.scan(self.hit+[0.,.14,0.],1.2,[track])
+        self.assertEqual(self.layer.onset_registered,1)
+        self.assertTrue(self.m.hits[self.cell])
+        for i in range(3):
+            self.beam(2.+.1*i)
+        self.assertTrue(self.m.hits[self.cell])
+        self.beam(2.3)
+        self.assertFalse(self.m.hits[self.cell])
+        self.assertEqual(self.m.raw_hit_history[self.cell],2)
+        self.assertEqual(self.layer.cleared[0]['track'],4)
+
+    def test_unassociated_late_or_predicted_onset_stays_occupied(self):
+        from exploration.local_motion import Track
+        for reason in ('different_number','missing_detection','too_late','distant'):
+            with self.subTest(reason=reason):
+                m=VoxelMap((-1,-1,-.2),.05,(60,60,40),outlier_cleanup=True)
+                m.free_scan_counts.fill(5)
+                m.support_hits.fill(3)
+                layer=type(self.layer)()
+                xy=self.hit[0,:2]+[0.,.5 if reason=='distant' else 0.]
+                track=Track(2 if reason=='different_number' else 1,xy,.26,
+                            .9 if reason=='missing_detection' else 1.)
+                m.update(self.hit,self.sensor,stamp=1.)
+                layer.reconcile(m,self.hit,self.sensor,1.,[track])
+                self.track.born=.9
+                self.track.last=1.4 if reason=='too_late' else 1.2
+                through=self.hit+[.7,0.,0.]
+                for t in [self.track.last,2.,2.1,2.2,2.3,2.4]:
+                    m.update(through,self.sensor,stamp=t)
+                    layer.reconcile(m,through,self.sensor,t,[self.track] if t==self.track.last else [])
+                self.assertEqual(layer.onset_registered,0)
+                self.assertTrue(m.hits[self.cell])
+
     def test_fresh_static_hit_cancels_removal(self):
         self.scan(self.hit,1.,[self.track])
         self.scan(self.hit,1.5)
