@@ -11,6 +11,7 @@ from scipy import ndimage as ndi
 from scipy.optimize import linear_sum_assignment
 
 ZERO = (0., 0., 0.)
+NEIGHBOURS = np.indices((3,3,3)).reshape(3,-1).T-1
 
 
 def changes(m, points, sensor):
@@ -25,7 +26,13 @@ def changes(m, points, sensor):
     key = tuple(ijk.T)
     # A previously occupied surface does not become novel when it is viewed
     # from a new angle. Require several independent free scans before a hit.
-    p = p[(m.free_scan_counts[key] >= 3) & (m.raw_hit_history[key] < 3)]
+    novel = (m.free_scan_counts[key] >= 3) & (m.raw_hit_history[key] < 3)
+    cells = ijk[novel,None,:]+NEIGHBOURS
+    # Varying scan angle often lights up the neighbour of a known wall.
+    # Do not call these returns moving. They still block the voxel map.
+    near_static = (m.raw_hit_history[tuple(np.moveaxis(
+        cells.clip(0,np.asarray(m.shape)-1),-1,0))] >= 3).any(axis=1)
+    p = p[novel][~near_static]
     if len(p) < 6:
         return []
     xy = np.floor((p[:,:2]-sensor[:2]+4.1)/.105).astype(int)
@@ -52,7 +59,7 @@ class Track:
         self.P = np.diag([.0036,.0036,1.,1.])
         self.radius = radius
         self.start = z.copy()
-        self.time = self.last = t
+        self.time = self.last = self.born = t
         self.count = 1
         self.moving = False
 
