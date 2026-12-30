@@ -215,6 +215,38 @@ class EvidenceTests(unittest.TestCase):
 
 
 class RestartTests(unittest.TestCase):
+    def test_traffic_mid_turn_checks_outgoing_lane_from_first_translation(self):
+        e=explorer()
+        e.goal=np.array([0.,2.,1.57])
+        g=MotionGuard()
+        g.conflict=lambda e,c: 1
+        g.last=1.
+        self.assertEqual(g.filter(e,(0.,0.,.2),1.,1.),ZERO)
+        g.conflict=lambda e,c: None
+        g.last=2.
+        self.assertEqual(g.filter(e,(0.,0.,.2),2.,2.),(0.,0.,.2))
+        e.pose[2]=np.pi/2
+        ends=[]
+        def occupied(a,b):
+            ends.append(b)
+            return False
+        e.valid=occupied
+        g.last=8.
+        self.assertEqual(g.filter(e,(.15,0.,0.),8.,8.),ZERO)
+        self.assertEqual(g.status,'recheck')
+        np.testing.assert_allclose(ends[-1],[0.,.72,np.pi/2],atol=1.e-8)
+        e.valid=lambda p,q: True
+        g.last=8.1
+        self.assertEqual(g.filter(e,(.15,0.,0.),8.1,8.1),(.15,0.,0.))
+        self.assertIsNone(g.restart)
+
+    def test_arc_cannot_skip_the_restart_check(self):
+        g=MotionGuard()
+        g.restart=(1.,0.)
+        g.last=2.
+        self.assertEqual(g.filter(explorer(),(.12,0.,.18),2.,2.),ZERO)
+        self.assertIsNotNone(g.restart)
+
     def test_track_timeout_does_not_release_occupied_lane(self):
         e=explorer()
         e.goal=np.array([2.,0.,0.])

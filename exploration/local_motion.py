@@ -192,9 +192,11 @@ class MotionGuard:
                         state,result = 'slow',slow
                 if state == 'yield':
                     self.hold_until = t+.55
-                    if cmd[0] > 0.:
-                        self.restart = (t,float(e.pose[2]))
-                        e._moving_until = t+2.8
+                    # An encounter during a pivot can obstruct the outgoing
+                    # leg. Count a blockage there only from the first attempted
+                    # translation, not from time spent turning in place.
+                    self.restart = (t if cmd[0] > 0. else None,float(e.pose[2]))
+                    e._moving_until = t+2.8
         if state == 'clear' and t < self.hold_until:
             state,result = 'hold',ZERO
         if state == 'clear' and self.restart is not None and cmd[0]>0.:
@@ -202,9 +204,16 @@ class MotionGuard:
             # the minimum slow stop before walking into a possible cul-de-sac.
             since,heading = self.restart
             x,y,yaw = e.pose
-            if abs(math.remainder(yaw-heading,2*math.pi)) > .55:
+            if since is not None and abs(math.remainder(yaw-heading,2*math.pi)) > .55:
                 self.restart = None
-            elif not cmd[2]:
+            elif cmd[2]:
+                # A forward arc cannot inherit a straight restart proof.
+                # The ordinary motion veto below cancels the arc.
+                state,result = 'recheck',ZERO
+            else:
+                if since is None:
+                    since=t
+                    self.restart=(t,float(yaw))
                 end = (x+.72*math.cos(yaw),y+.72*math.sin(yaw),yaw)
                 if e.valid(e.pose,end):
                     self.restart = None
