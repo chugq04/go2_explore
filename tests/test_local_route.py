@@ -284,3 +284,51 @@ class DepartureSurvey(unittest.TestCase):
         self.assertTrue(pivot_safe(e,path[2]))
         self.assertTrue(reserve(e,path))
         np.testing.assert_allclose(path[-1],e.goal)
+
+
+class LiveRepairRecheck(unittest.TestCase):
+    """Inject changed evidence between a valid snapshot and route adoption."""
+
+    def test_changed_map_rejects_repair_in_three_orientations(self):
+        from exploration.home_field import pivot_safe
+        for yaw in (0.,.74,-2.40):
+            for hazard in ('stale','unknown','support','ceiling','brake'):
+                with self.subTest(yaw=yaw,hazard=hazard):
+                    e=fixture(yaw)
+                    e.cfg['local_navigation']=True
+                    u=np.array([np.cos(yaw),np.sin(yaw)])
+                    m=e.map
+                    path=[tuple(e.pose),(*(2.*u),yaw)]
+                    self.assertTrue(reserve(e,path))
+                    reply=result(e,path,'repair')
+                    reply['info'].update(search_space='local_reconnection')
+                    if hazard=='stale':
+                        e.pose[:2]+=.26*u
+                    if hazard=='unknown':
+                        m.free[tuple(m.world_to_grid([*u,.24]))]=0
+                    if hazard=='support':
+                        i,j=m.world_to_grid(u)
+                        m.support_hits[i-6:i+7,j-6:j+7]=0
+                        m._support_cache=None
+                    if hazard=='ceiling':
+                        m.hits[tuple(m.world_to_grid([*u,.55]))]=1
+                    if hazard=='brake':
+                        # Pick a real envelope voxel beyond every possible
+                        # endpoint yaw but inside the nominal slow stop.
+                        xy=(2.+.15*e.follower.horizon)*u
+                        cells=m.envelope_cells(*xy,yaw)
+                        ahead=(m.grid_to_world(cells[:,:2])-path[-1][:2])@u
+                        self.assertGreater(ahead.max(),m.radius+m.resolution/np.sqrt(2))
+                        m.hits[tuple(cells[ahead.argmax()])]=1
+                    m.revision+=1
+                    e.plan_free=None
+                    e.grid=m.query_2d()
+                    if hazard=='brake':
+                        self.assertTrue(e.valid(*path))
+                        self.assertTrue(pivot_safe(e,path[-1]))
+                    self.assertFalse(e._apply_selection_result(reply))
+                    expected={'stale':'STALE_START_REPLAN','brake':'LOCAL_RESERVE_LOST'}
+                    self.assertEqual(e.selection_stats['status'],expected.get(hazard,'LATEST_MAP_RECHECK_FAILED'))
+                    self.assertIsNone(e.goal)
+                    self.assertFalse(e.follower.path)
+                    self.assertFalse(e.camera_coverage.records)
