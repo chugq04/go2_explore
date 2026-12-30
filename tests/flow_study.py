@@ -105,7 +105,7 @@ def offset_replay(folder):
                 unchanged_sha256=initial)
 
 
-def retraced(path):
+def retrace_samples(path):
     """Compare 5cm arc length samples, not visits to quantized pose cells."""
     s=np.r_[0.,np.linalg.norm(np.diff(path[:,1:3],axis=0),axis=1).cumsum()]
     step=.05
@@ -123,6 +123,11 @@ def retraced(path):
         opposed=(u[:i-29]@u[i])<-.70710678
         if opposed.any():
             opposite[i]=distances[opposed].min()
+    return xy,nearest,opposite,step
+
+
+def retraced(path):
+    xy,nearest,opposite,step=retrace_samples(path)
     def at(radius):
         return dict(repeat_m=float((nearest<radius).sum()*step),opposite_m=float((opposite<radius).sum()*step))
     return dict(**at(.35),sensitivity_cm={str(cm):at(cm/100.) for cm in (25,35,50,75)})
