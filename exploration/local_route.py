@@ -135,19 +135,21 @@ def guard_departure(e,cmd):
     q=(x+distance*math.cos(yaw),y+distance*math.sin(yaw),yaw)
     disk=fresh and clear_pivot_disk(e,q)
     ok=disk or (fresh and pivot_safe(e,q))
-    if (not ok and fresh and v<=.15 and e.last_plan_info.get('search_space')=='departure_pivot'
+    if (not ok and fresh and v<=.15 and e.last_plan_info.get('departure_refuge')
             and e.now>getattr(e,'_moving_until',-math.inf)):
         # A measured forward escape can bridge a gap in TURNING space.
         # It must be on this leg, before its endpoint, and remain entirely
         # traversable both ways. No predicted pivot grants a turn in place.
         u=np.array([math.cos(yaw),math.sin(yaw)])
         back=wrap(yaw+math.pi)
-        for gap in (m.radius*.5,m.radius):
-            if np.subtract(e.goal[:2],q[:2])@u<gap:
+        remaining=float(np.subtract(e.follower.path[e.follower.index][:2],q[:2])@u)
+        for gap in (m.radius*.5,m.radius,min(remaining,m.radius)):
+            if gap>remaining or gap<=0.:
                 continue
             end=(*np.add(q[:2],gap*u),yaw)
             brake=(*np.add(end[:2],distance*u),yaw)
-            if (clear_pivot_disk(e,end) and bypass_reserve(e,q,brake)
+            if ((clear_pivot_disk(e,end) or (gap==remaining and pivot_safe(e,end)))
+                    and bypass_reserve(e,q,brake)
                     and aisle.open_leg(e,[q,brake]) and e.valid(q,brake)
                     and e.valid((*end[:2],back),(*e.pose[:2],back))):
                 ok=True
@@ -192,10 +194,23 @@ def departure_pivot(e,target):
         end=(*np.add(a[:2],length*unit),yaw)
         if gap>=m.radius and clear_pivot_disk(e,end):
             choices.append((gap-.035*abs(offset),[a,pivot,end]))
-    for merit,path in sorted(choices,reverse=True)[:5]:
+    ranked=sorted(choices,reverse=True)[:5]
+    # Rejoin the original viewing leg as soon as a full turn is possible.
+    # Force the intermediate vertex: a straight shortcut loses its reserve.
+    for merit,(a,pivot,_) in ranked:
+        yaw=pivot[2]
+        q=(*np.add(a[:2],m.radius*np.array([math.cos(yaw),math.sin(yaw)])),yaw)
+        if not pivot_safe(e,q):
+            continue
+        tail,_=verify_guide(q,target,[q[:2],target[:2]],e.valid,allow_reverse=False)
+        if tail and reserve(e,[a,pivot,*tail]):
+            return [a,pivot,*tail],dict(search_space='local_reconnection',reason='clear',
+                                        departure_refuge=list(q),escape_checks=0,merit=merit)
+    for merit,path in ranked:
         if reserve(e,path):
             return path,dict(search_space='departure_pivot',reason='clear',
-                             postponed_target=list(target),escape_checks=0,merit=merit)
+                             departure_refuge=list(path[-1]),postponed_target=list(target),
+                             escape_checks=0,merit=merit)
     return [],dict(reason='no_verified_departure_pivot')
 
 
