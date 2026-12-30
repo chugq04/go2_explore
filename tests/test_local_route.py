@@ -23,6 +23,43 @@ def obstruction(e):
 
 
 class LocalRoutes(unittest.TestCase):
+    def barrier(self, side, height, unknown=False):
+        """Synthetic measured sheet across one side or the entire aisle."""
+        e=sample()
+        m=e.map
+        i,j,k=m.world_to_grid([1.75,0.,height])
+        span={1:slice(None,j+2),-1:slice(j-2,None),0:slice(None)}[side]
+        cells=np.s_[i-2:i+3,span,k]
+        if unknown:
+            m.free[cells]=0
+        else:
+            m.hits[cells]=1
+        e.grid=m.query_2d()
+        self.assertFalse(e.valid(e.pose,e.goal))
+        return e
+
+    def test_one_sided_rejoin_and_overhang_keep_the_observation(self):
+        for side,height in ((1,.25),(-1,.25),(1,.54)):
+            with self.subTest(side=side,height=height):
+                e=self.barrier(side,height)
+                original=e.goal.copy()
+                path,info=reconnect(e,original)
+                self.assertTrue(path,info)
+                self.assertTrue(forward(path))
+                self.assertTrue(reserve(e,path))
+                self.assertGreater(max(side*p[1] for p in path),.4)
+                np.testing.assert_allclose(path[-1],original)
+                self.assertFalse(e.camera_coverage.records)
+
+    def test_full_width_obstacle_unknown_and_low_ceiling_refuse_rejoin(self):
+        for height,unknown in ((.25,False),(.25,True),(.54,False)):
+            with self.subTest(height=height,unknown=unknown):
+                e=self.barrier(0,height,unknown)
+                path,info=reconnect(e,e.goal)
+                self.assertFalse(path)
+                self.assertEqual(info['reason'],'no_verified_local_repair')
+                self.assertFalse(e.camera_coverage.records)
+
     def test_stationary_box_reconnect_and_live_rejection(self):
         e=sample()
         self.assertFalse(schedule(e))
