@@ -144,6 +144,9 @@ class Explorer:
             self.follower.guard_slow_drift=self.cfg.get('camera_route') in ('glide','adaptive')
             self.follower.guard_pivot_rate=self.cfg.get('camera_route') in ('glide','adaptive')
         self._prefetch_distance=float(config.get('prefetch_distance_m',.65))
+        self._repair_goal=None
+        self._local_check=-math.inf
+        self.local_repairs=[]
         self._route_epoch=0
         self._prefetch_started=-float('inf')
         self._initial_release=None
@@ -426,7 +429,7 @@ class Explorer:
         if not prefetch and self.goal is not None:
             self._clear_active_path()
         if not self.cfg.get('async_selection',False):return self._select()
-        self._selection_mode='prefetch' if prefetch else 'normal'
+        self._selection_mode='prefetch' if prefetch else 'repair' if self._repair_goal is not None else 'normal'
         if prefetch:self._prefetch_started=self.now
         self.warm_selector()
         if not self._selector.pending:
@@ -435,7 +438,10 @@ class Explorer:
                 and self.now-self._last_substantial_view_gain>self.cfg.get('global_view_stall_s',15.)
                 and self.now-self._global_request_time>8.)
             if self._global_search_request:self._global_request_time=self.now
-            if (self._selector.submit(self) and self.cfg.get('camera_route') in ('glide','adaptive')
+            submitted=self._selector.submit(self)
+            if submitted and self._selection_mode=='repair':
+                self._repair_goal=None
+            if (submitted and self.cfg.get('camera_route') in ('glide','adaptive')
                     and self._initial_release is None and not prefetch and not self.goal_log):
                 # Reproducible simulated startup, independent of child-process
                 # import time. Continue sensing and checking the current pose.
@@ -646,6 +652,11 @@ class Explorer:
         # against the latest map before replacing the current path.
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):
             self.selection_stats['status']='LATEST_MAP_RECHECK_FAILED';return False
+        if result['info'].get('search_space')=='local_reconnection':
+            from .local_route import reserve
+            if not reserve(self,path):
+                self.selection_stats['status']='LOCAL_RESERVE_LOST'
+                return False
         if result['info'].get('adaptive'):
             from .adaptive_route import reserve
             if not reserve(self,path):
@@ -758,6 +769,7 @@ class Explorer:
 
     def _clear_active_path(self):
         self._route_epoch+=1;self._prefetched_result=None
+        self._repair_goal=None
         self.goal=None
         if self.corners is not None:self.corners.reset()
         self.follower.set_path([])
@@ -1310,7 +1322,7 @@ class Explorer:
             recovery_command=self._retreat_command(healthy)
             if recovery_command is None:recovery_command=(0.,0.,0.)
         elif self.now<self.reobserve_until:
-            self.navigation_hold='reobserve_after_retreat'
+            self.navigation_hold='reobserve_before_repair' if self._repair_goal else 'reobserve_after_retreat'
             recovery_command=(0.,0.,0.)
         elif self.initial_scan_progress<self.initial_scan_target-.04:
             # With a tilted MID-360, a safe stationary panorama gains genuine
@@ -1325,6 +1337,11 @@ class Explorer:
                 self.navigation_hold='initial_panorama_swept_volume_unconfirmed'
                 recovery_command=(0.,0.,0.)
         else:
+            if self.cfg.get('local_navigation'):
+                from .local_route import schedule
+                if schedule(self):
+                    self.navigation_hold='reobserve_before_repair'
+                    recovery_command=(0.,0.,0.)
             failed=self.follower.reason in ('unsafe_swept_horizon','path_tracking_deviation','reverse_primitive_requires_replan')
             timed_goal=self.goal is not None and self.now-self.goal_since>self.goal_timeout
             if failed or timed_goal:
@@ -1341,7 +1358,7 @@ class Explorer:
             if self.follower.reason=='arrived' and self._prefetched_result is not None:
                 self._consume_prefetch()
             pending=self._selector is not None and self._selector.pending
-            if (self.goal is None or self.follower.reason=='arrived') and not pending and self.now-self.last_plan>=.25:
+            if (self.goal is None or self.follower.reason=='arrived') and not pending and not self.navigation_hold and self.now-self.last_plan>=.25:
                 self.last_plan=self.now
                 gain=self._request_selection()
         pending=bool(self._selector is not None and self._selector.pending)
@@ -1464,6 +1481,7 @@ class Explorer:
                         'upper_wall_enclosure_under_manhattan_assumption' if self.boundary_trusted else
                         'provisional_extent_not_whole_room'),
                     reason=self.last_reason,command=self.last_command.tolist(),pose_xy_yaw=self.pose.tolist(),
+                    local_repairs=list(self.local_repairs),
                     corner_events=list(self.corners.events) if self.corners else [],
                     follower=dict(index=self.follower.index,phase=self.follower.reason,
                         allow_reverse=self.follower.allow_reverse,speed_mode=self.follower.last_speed_mode,

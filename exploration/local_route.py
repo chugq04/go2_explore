@@ -1,0 +1,161 @@
+"""Short verified reconnections to a committed forward observation.
+
+The worker looks for a short path around a new blockage. A projected A*
+guide and a regularized polyline can only propose pivots. Every translation,
+pivot, braking tail and return edge is checked with the live 3-D validator.
+"""
+import math
+import time
+import numpy as np
+from scipy import ndimage as ndi
+
+from . import aisle
+from .glide import bypass_reserve
+from .guidance import guide_path, verify_guide
+from .home_field import pivot_safe
+from .search import wrap
+
+
+def regularize(points):
+    """Least squares guide with second and third differences, fixed endpoints."""
+    p = np.asarray(points,dtype=float)
+    if len(p)<3:
+        return p.tolist()
+    # Resample at common arc length. Keep these as proposals only: the
+    # unconstrained solution may cut corners and cross unknown space.
+    s = np.r_[0.,np.cumsum(np.linalg.norm(np.diff(p,axis=0),axis=1))]
+    n = min(36,max(4,math.ceil(s[-1]/.20)+1))
+    u = np.linspace(0.,s[-1],n)
+    y = np.column_stack([np.interp(u,s,a) for a in p.T])
+    I = np.eye(n)
+    D2,D3 = np.diff(I,n=2,axis=0),np.diff(I,n=3,axis=0)
+    A = I+4*D2.T@D2+2*D3.T@D3
+    y[1:-1] = np.linalg.solve(A[1:-1,1:-1],y[1:-1]-A[1:-1][:,[0,-1]]@y[[0,-1]])
+    return y.tolist()
+
+
+def reserve(e,path):
+    if len(path)<2 or not aisle.open_leg(e,path) or not pivot_safe(e,path[-1]):
+        return False
+    for a,b in zip(path,path[1:]):
+        if not e.valid(a,b):
+            return False
+        length = math.dist(a[:2],b[:2])
+        if length < 1.e-7:
+            continue
+        if length < .28 or not bypass_reserve(e,a,b):
+            return False
+        c,s = math.cos(b[2]),math.sin(b[2])
+        if ((b[0]-a[0])*c+(b[1]-a[1])*s < length-1.e-6
+                or abs(wrap(a[2]-b[2])) > 1.e-7):
+            return False
+        stop = .15*e.follower.horizon
+        q = (b[0]+stop*c,b[1]+stop*s,b[2])
+        if not aisle.open_leg(e,[b,q]) or not e.valid(b,q):
+            return False
+    # Reversing the order of vertices still means walking forward with
+    # heading + pi. No planned point may bootstrap unobserved space.
+    back = [(p[0],p[1],wrap(p[2]+math.pi)) for p in reversed(path)]
+    return all(e.valid(a,b) for a,b in zip(back,back[1:]))
+
+
+def reconnect(e,target,budget=2.):
+    start = tuple(e.pose)
+    delta = np.subtract(target[:2],start[:2])
+    length = np.linalg.norm(delta)
+    if not (.65 <= length <= 6.) or not e.valid(start,start):
+        return [],dict(reason='outside_local_range')
+    deadline = time.perf_counter()+budget
+    unit = delta/length
+    lateral = np.array([-unit[1],unit[0]])
+    m = e.map
+    g = e.grid
+    # Restrict the search guide to measured columns. This is deliberately
+    # stricter than a final multilayer test, never authorizes a shortcut.
+    free = g['known_free'] & g['supported'] & ~g['overhead']
+    clearance = ndi.distance_transform_edt(free)*m.resolution
+    proposals = [[start[:2],target[:2]]]
+    for r in (m.radius+.08,min(m.half_extents)+.10):
+        guide = guide_path(m,g,start,target,clearance,clearance_radius=r,max_expansions=2400)
+        if len(guide)>2:
+            proposals.extend((regularize(guide),guide))
+    # An almost occluded departure can have no circular guide even though
+    # the oriented 3-D body can leave. Propose both sides in body coordinates.
+    for offset in (.18,.36,.60,.86):
+        if offset > .52*length:
+            break
+        for sign in (-1.,1.):
+            mid = start[:2]+.5*delta+sign*offset*lateral
+            proposals.append([start[:2],mid,target[:2]])
+    cache = {}
+    def valid(a,b):
+        key=(tuple(a),tuple(b))
+        if key not in cache:
+            cache[key] = (bypass_reserve(e,a,b) and aisle.open_leg(e,[a,b]) and e.valid(a,b))
+        return cache[key]
+    choices = []
+    for proposal in proposals:
+        left = deadline-time.perf_counter()
+        if left <= 0:
+            break
+        path,_ = verify_guide(start,target,proposal,valid,max_wall_s=left,allow_reverse=False)
+        if not path or len(path)>10 or math.dist(path[-1][:2],target[:2])>1.e-6:
+            continue
+        length_m,repeat,turn,counter = aisle.path_stats(path,aisle.trail(e))
+        if (length_m > 1.7*length+.25 or turn > math.pi*1.4
+                or any(abs(wrap(b[2]-a[2]))>math.pi*.6 for a,b in zip(path,path[1:]))):
+            continue
+        cost = length_m/.30+turn/e.cfg['yaw_speed_rps']+counter+repeat/.3
+        if cost > aisle.budget_left(e) or not reserve(e,path):
+            continue
+        choices.append((cost,path))
+        if len(path)<=3 or len(choices)>=3:
+            break
+    if not choices:
+        return [],dict(reason='no_verified_local_repair',checks=len(cache))
+    cost,path = min(choices,key=lambda item:item[0])
+    return path,dict(reason='clear',search_space='local_reconnection',
+                     estimated_cost_s=cost,checks=len(cache),alternatives=len(choices))
+
+
+def schedule(e):
+    """Preserve a routine viewing goal once. Portal and scan actions are atomic."""
+    f = e.follower
+    info = e.last_plan_info
+    if (not e.cfg.get('local_navigation') or not e.cfg.get('async_selection')
+            or e.goal is None or e.corners is None or e.corners.active is not None
+            or info.get('search_space') not in ('forward_corridor','sensor_grid_guidance_full_3d_verified')
+            or any(info.get(k) for k in ('portal','side_observation','survey_exit','component_inspection'))
+            or f.index >= len(f.path) or f.reason not in ('tracking','unsafe_swept_horizon')
+            or not .65 <= math.dist(e.pose[:2],e.goal[:2]) <= 6.):
+        return False
+    if f.reason=='tracking':
+        # Before reaching a new obstruction retain enough space to turn.
+        # A broad-phase alert alone is insufficient to abandon a valid leg.
+        if f.index!=len(f.path)-1 or e.now-e._local_check < .35:
+            return False
+        e._local_check = e.now
+        x,y,yaw = e.pose
+        d = min(1.45,math.dist(e.pose[:2],e.goal[:2]))
+        if abs(wrap(yaw-e.goal[2])) > .10:
+            return False
+        q = (x+d*math.cos(yaw),y+d*math.sin(yaw),yaw)
+        if bypass_reserve(e,e.pose,q) or e.valid(e.pose,q):
+            return False
+    goal = tuple(e.goal)
+    e.local_repairs.append(dict(t=e.now,target=goal,reason=f.reason))
+    e._clear_active_path()
+    e._repair_goal = goal
+    e.reobserve_until = e.now+1.2
+    e._handoff_counts['blocked']+=1
+    return True
+
+
+def worker(e):
+    path,info = reconnect(e,e._repair_goal)
+    e.follower.set_path(path)
+    e.goal = np.asarray(path[-1]) if path else None
+    e.last_plan_info = info
+    e.selection_stats = dict(status='LOCAL_REPAIRED' if path else 'LOCAL_RESELECT',
+                             reason=info['reason'],searched_all=False)
+    return 0.

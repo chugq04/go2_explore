@@ -53,7 +53,7 @@ class ExplorationMapping(Mapping):
         if config.get('local_navigation'):
             from .local_motion import MotionGuard
             self.motion_guard=MotionGuard()
-            files.extend(['exploration/local_motion.py','exploration/transient.py'])
+            files.extend(['exploration/local_motion.py','exploration/transient.py','exploration/local_route.py'])
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}
         (folder/'launch.json').write_text(json.dumps(dict(config=config,source_hashes=self.source_hashes,
             exit_on_finish=bool(exit_on_finish),hardware_connection=False),indent=2)+'\n')

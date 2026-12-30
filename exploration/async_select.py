@@ -73,7 +73,10 @@ def _worker(requests,replies):
         if item is None:return
         identity,e=item;started=time.perf_counter();epoch=e._route_epoch
         try:
-            if getattr(e,'_global_search_request',False):
+            if getattr(e,'_selection_mode',None)=='repair':
+                from .local_route import worker
+                gain=worker(e)
+            elif getattr(e,'_global_search_request',False):
                 from .global_views import choose_reachable_view
                 gain=choose_reachable_view(e,max_wall_s=float(e.cfg.get('global_view_search_wall_s',6.)))
             else:gain=e._select()
