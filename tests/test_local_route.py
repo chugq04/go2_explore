@@ -71,3 +71,35 @@ class LocalRoutes(unittest.TestCase):
         q=regularize([[0.,0.],[1.,1.],[2.,0.]])
         np.testing.assert_allclose([q[0],q[-1]],[[0.,0.],[2.,0.]])
         self.assertLess(max(p[1] for p in q),1.)
+
+
+class LocalFillet(unittest.TestCase):
+    def make(self):
+        import math
+        e=sample()
+        e.pose=np.array([-.70,0.,0.])
+        e.goal=np.array([0.,2.,math.pi/2])
+        e.follower.set_path([(-2.,0.,0.),(0.,0.,0.),(0.,0.,math.pi/2),tuple(e.goal)])
+        e.last_plan_info=dict(search_space='local_reconnection')
+        e.corners.slow_since=e.now-1.
+        return e
+
+    def test_internal_fillet_rejoins_measured_pose(self):
+        from exploration.curve import arc_pose
+        e=self.make()
+        original=e.goal.copy()
+        self.assertEqual(e.corners.command(e),(.12,0.,.18))
+        e.now+=8.5
+        e.pose=np.array(arc_pose(e.pose,.18,8.5))
+        self.assertEqual(e.corners.command(e),(.15,0.,0.))
+        np.testing.assert_allclose(e.goal,original)
+        np.testing.assert_allclose(e.follower.path[0],e.pose)
+        np.testing.assert_allclose(e.follower.path[-1],original)
+        self.assertIsNone(e.corners.active)
+
+    def test_no_unseen_curve(self):
+        e=self.make()
+        e.map.free[tuple(e.map.world_to_grid([-.14,.42,.3]))]=0
+        e.grid=e.map.query_2d()
+        self.assertNotEqual(e.corners.command(e),(.12,0.,.18))
+        self.assertIsNone(e.corners.active)

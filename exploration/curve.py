@@ -112,6 +112,25 @@ def candidate(e):
     return trim,math.copysign(RATE,angle),q
 
 
+def internal_candidate(e):
+    """Only transit pivots within a verified repair, never a view or portal."""
+    f=e.follower
+    i=f.index
+    if (not e.cfg.get('local_navigation') or not e.boundary_trusted
+            or e.last_plan_info.get('search_space')!='local_reconnection'
+            or f.reason!='tracking' or i<1 or i+2>=len(f.path)):
+        return None
+    before,a,b,q=f.path[i-1:i+3]
+    angle=wrap(b[2]-a[2])
+    if (math.dist(before[:2],a[:2])<.8 or math.dist(a[:2],b[:2])>1.e-7
+            or abs(wrap(q[2]-b[2]))>1.e-7 or not .22<=abs(angle)<=1.75):
+        return None
+    trim=RADIUS*math.tan(abs(angle)/2)
+    if math.dist(q[:2],a[:2])<trim+.65:
+        return None
+    return trim,math.copysign(RATE,angle),q
+
+
 class Corners:
     def __init__(self,e):
         qualify(e)
@@ -139,9 +158,12 @@ class Corners:
         from .aisle import open_leg
         f=e.follower
         f.brake_offset=0.
-        option=candidate(e)
+        inside=internal_candidate(e)
+        option=inside or candidate(e)
+        vertex=f.path[f.index] if inside else e.goal
         if self.active is not None:
-            if option is None or self.active['epoch']!=e._route_epoch:
+            if (option is None or self.active['epoch']!=e._route_epoch
+                    or self.active.get('internal',False)!=bool(inside)):
                 return self.stop(e,'stale_preview')
             trim,w,q=option
             remaining=wrap(q[2]-e.pose[2])*math.copysign(1,w)
@@ -157,11 +179,24 @@ class Corners:
                 path=exit_path(e.pose,q)
                 if abs(wrap(path[-1][2]-e.pose[2]))>.18 or not open_leg(e,path):
                     return self.stop(e,'exit_error')
-                r=e._prefetched_result
-                info=dict(r['info'],fillet_exit=True,travel_yaw=path[-1][2])
-                result=dict(r,path=path,goal=path[-1],pose=list(e.pose),info=info)
-                if not e._apply_selection_result(result):
-                    return self.stop(e,'exit_recheck')
+                if inside:
+                    from .local_route import reserve
+                    # Realign to the outbound transit edge, keeping every
+                    # later pivot and the original observation heading.
+                    if abs(wrap(path[-1][2]-q[2]))>1.e-7:
+                        path.append(tuple(q))
+                    path.extend(f.path[f.index+3:])
+                    if not reserve(e,path):
+                        return self.stop(e,'local_exit_recheck')
+                    f.set_path(path)
+                    e._route_epoch+=1
+                    e._prefetched_result=None
+                else:
+                    r=e._prefetched_result
+                    info=dict(r['info'],fillet_exit=True,travel_yaw=path[-1][2])
+                    result=dict(r,path=path,goal=path[-1],pose=list(e.pose),info=info)
+                    if not e._apply_selection_result(result):
+                        return self.stop(e,'exit_recheck')
                 self.event(e,'exit',duration_s=elapsed)
                 self.reset()
                 self.cool_until=e.now+.9
@@ -171,11 +206,11 @@ class Corners:
         if option is None or self.skipped==e._route_epoch or e.now<self.cool_until:
             return None
         trim,w,q=option
-        d=math.dist(e.pose[:2],e.goal[:2])
+        d=math.dist(e.pose[:2],vertex[:2])
         f.brake_offset=trim
         if d>trim+.05:
             return None
-        if d<trim-.09 or abs(wrap(e.goal[2]-e.pose[2]))>.12:
+        if d<trim-.09 or abs(wrap(vertex[2]-e.pose[2]))>.12:
             self.skipped=e._route_epoch
             return None
         if self.slow_since is None or e.now-self.slow_since<.65:
@@ -184,7 +219,7 @@ class Corners:
         duration=wrap(q[2]-e.pose[2])/w
         end=arc_pose(e.pose,w,duration)
         path=exit_path(end,q)
-        if e.cfg.get('camera_route') in ('glide','adaptive'):
+        if not inside and e.cfg.get('camera_route') in ('glide','adaptive'):
             from .glide import near_home_detour
             from .residual_views import costly_departure
             if (near_home_detour(e,path,arrival=end,elapsed=duration)
@@ -198,8 +233,8 @@ class Corners:
             self.skipped=e._route_epoch
             self.event(e,'fallback',turn_rad=duration*w)
             return None
-        self.active=dict(epoch=e._route_epoch,time=e.now,pose=tuple(e.pose))
-        self.event(e,'enter',omega=w,expected_s=duration,target=q)
+        self.active=dict(epoch=e._route_epoch,time=e.now,pose=tuple(e.pose),internal=bool(inside))
+        self.event(e,'enter',omega=w,expected_s=duration,target=q,internal=bool(inside))
         return (SPEED,0.,w)
 
     def command(self,e):

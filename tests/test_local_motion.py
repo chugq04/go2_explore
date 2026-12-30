@@ -140,3 +140,40 @@ class EvidenceTests(unittest.TestCase):
         for i in range(8):
             self.beam(2.+.1*i)
         self.assertTrue(self.m.hits[self.cell])
+
+
+class RestartTests(unittest.TestCase):
+    def test_track_timeout_does_not_release_occupied_lane(self):
+        e=explorer()
+        e.goal=np.array([2.,0.,0.])
+        e.valid=lambda p,q: False
+        g=MotionGuard()
+        g.restart=(1.,0.)
+        g.last=2.
+        self.assertEqual(g.filter(e,(.15,0.,0.),2.,2.),ZERO)
+        self.assertEqual(g.status,'recheck')
+        g.last=5.
+        self.assertEqual(g.filter(e,(.15,0.,0.),5.,5.),ZERO)
+        self.assertEqual(e.follower.reason,'unsafe_swept_horizon')
+        self.assertEqual(g.status,'reselect')
+
+    def test_return_guard_requests_replan(self):
+        e=explorer()
+        e.valid=lambda p,q: False
+        g=MotionGuard()
+        g.restart=(1.,0.)
+        g.last=5.
+        replans=[]
+        home=SimpleNamespace(obstructed=replans.append)
+        self.assertEqual(g.filter(e,(.15,0.,0.),5.,5.,home),ZERO)
+        self.assertEqual(replans,[5.])
+
+    def test_neighbouring_wall_still_occupied(self):
+        m=sample()
+        m.free_scan_counts.fill(4)
+        p=column(1.,0.)
+        cells=m.world_to_grid(p)+[1,0,0]
+        m.raw_hit_history[tuple(cells.T)]=5
+        m.hits[tuple(cells.T)]=5
+        self.assertFalse(changes(m,p,np.array([0.,0.,.3])))
+        self.assertTrue((m.hits[tuple(cells.T)]==5).all())

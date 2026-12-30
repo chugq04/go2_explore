@@ -157,6 +157,15 @@ class HomeControl:
             self._submit(now)
         return ZERO
 
+    def obstructed(self,now):
+        """The downstream traffic guard vetoed a restart on this leg."""
+        if self.done or self._closed or self.phase!='following':
+            return
+        self._follower.set_path([])
+        self.last_command=ZERO
+        self.phase='replan_wait'
+        self._events.append(dict(time=now,event='traffic_replan_required'))
+
     def report(self):
         pose=np.asarray(self.e.pose,float)
         distance=None if self.home is None else float(np.linalg.norm(pose[:2]-self.home[:2]))

@@ -132,7 +132,8 @@ def schedule(e):
     if f.reason=='tracking':
         # Before reaching a new obstruction retain enough space to turn.
         # A broad-phase alert alone is insufficient to abandon a valid leg.
-        if f.index!=len(f.path)-1 or e.now-e._local_check < .35:
+        if (f.index!=len(f.path)-1 or e.now-e._local_check < .35
+                or e.now < getattr(e,'_moving_until',-math.inf)):
             return False
         e._local_check = e.now
         x,y,yaw = e.pose

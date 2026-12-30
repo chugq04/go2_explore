@@ -59,6 +59,8 @@ class Track:
         self.P = np.diag([.0036,.0036,1.,1.])
         self.radius = radius
         self.start = z.copy()
+        self.previous_detection = None
+        self.detection = (t,z.copy())
         self.time = self.last = self.born = t
         self.count = 1
         self.moving = False
@@ -76,6 +78,8 @@ class Track:
         K = np.linalg.solve(self.P[:2,:2]+np.eye(2)*.0025,self.P[:2,:]).T
         self.x += K@(z-self.x[:2])
         self.P -= K@self.P[:2,:]
+        self.previous_detection = self.detection
+        self.detection = (self.time,z.copy())
         self.last = self.time
         self.count += 1
         self.radius = max(radius,self.radius*.94)
@@ -93,6 +97,7 @@ class MotionGuard:
         self.last = None
         self.events = []
         self.hold_until = -math.inf
+        self.restart = None
         self.status = 'clear'
         self.counts = {}
 
@@ -165,7 +170,7 @@ class MotionGuard:
                 return a.number
         return None
 
-    def filter(self,e,cmd,t,clock):
+    def filter(self,e,cmd,t,clock,home=None):
         result = tuple(cmd)
         state = 'clear'
         track = None
@@ -184,8 +189,31 @@ class MotionGuard:
                         state,result = 'slow',slow
                 if state == 'yield':
                     self.hold_until = t+.55
+                    if cmd[0] > 0.:
+                        self.restart = (t,float(e.pose[2]))
+                        e._moving_until = t+2.8
         if state == 'clear' and t < self.hold_until:
             state,result = 'hold',ZERO
+        if state == 'clear' and self.restart is not None and cmd[0]>0.:
+            # A disappearing track is not a clear lane. Recheck more than
+            # the minimum slow stop before walking into a possible cul-de-sac.
+            since,heading = self.restart
+            x,y,yaw = e.pose
+            if abs(math.remainder(yaw-heading,2*math.pi)) > .55:
+                self.restart = None
+            elif not cmd[2]:
+                end = (x+.72*math.cos(yaw),y+.72*math.sin(yaw),yaw)
+                if e.valid(e.pose,end):
+                    self.restart = None
+                else:
+                    state,result = 'recheck',ZERO
+                    if t-since >= 3.5:
+                        if home is not None:
+                            home.obstructed(t)
+                        elif getattr(e,'goal',None) is not None:
+                            e.follower.reason = 'unsafe_swept_horizon'
+                        state = 'reselect'
+                        self.restart = None
         if state != self.status:
             self.events.append(dict(t=t,event=state,track=track,requested=list(cmd),
                                     issued=list(result),pose=e.pose.tolist()))

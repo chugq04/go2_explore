@@ -12,6 +12,7 @@ from scipy.spatial import cKDTree
 class TransientLayer:
     def __init__(self):
         self.pending = {}
+        self.recent = []
         self.last = -np.inf
         self.registered = 0
         self.cleared = []
@@ -21,24 +22,35 @@ class TransientLayer:
             return
         self.last = t
         points = points[np.isfinite(points).all(axis=1)]
-        # Only a current associated detection can nominate a new hit.
+        # Retain short lidar gaps for *bracketed* association. Future
+        # predictions cannot nominate or free any surface.
+        self.recent = [(stamp,p) for stamp,p in self.recent if t-stamp <= .31]
+        if tracks:
+            self.recent.append((t,points))
         for a in tracks:
             if (not a.moving or a.last != t or np.linalg.norm(a.x[2:]) < .19
                     or t-a.born < .19):
                 continue
-            use = ((points[:,2] > m.floor_tolerance) & (points[:,2] < 1.95)
-                   & (np.linalg.norm(points[:,:2]-a.x[:2],axis=1) < min(.4,a.radius+.055)))
-            ids = m.world_to_grid(points[use])
-            keys = np.unique(np.ravel_multi_index(ids[m._valid(ids)].T,m.shape))
-            for k in keys:
-                meta = m._hit_meta.get(k)
-                if (not meta or meta['last_seen'] != t or meta['first_seen'] < a.born-.001
-                        or t-meta['first_seen'] > .4 or meta['prior_free_scans'] < 3
-                        or meta['frame_count'] > 5 or meta['cleared']):
-                    continue
-                if k not in self.pending:
-                    self.registered += 1
-                self.pending[k] = [t,meta['frame_count'],int(m.free_scan_counts.flat[k]),0,a.number]
+            for stamp,cloud in self.recent:
+                centre = a.x[:2]
+                if stamp != t:
+                    prev = getattr(a,'previous_detection',None)
+                    if prev is None or not prev[0]<stamp<t or t-prev[0]>.31:
+                        continue
+                    centre = prev[1]+(stamp-prev[0])/(t-prev[0])*(a.detection[1]-prev[1])
+                use = ((cloud[:,2] > m.floor_tolerance) & (cloud[:,2] < 1.95)
+                       & (np.linalg.norm(cloud[:,:2]-centre,axis=1) < min(.4,a.radius+.055)))
+                ids = m.world_to_grid(cloud[use])
+                keys = np.unique(np.ravel_multi_index(ids[m._valid(ids)].T,m.shape))
+                for k in keys:
+                    meta = m._hit_meta.get(k)
+                    if (not meta or meta['last_seen'] != stamp or meta['first_seen'] < a.born-.001
+                            or stamp-meta['first_seen'] > .4 or meta['prior_free_scans'] < 3
+                            or meta['frame_count'] > 5 or meta['cleared']):
+                        continue
+                    if k not in self.pending:
+                        self.registered += 1
+                    self.pending[k] = [stamp,meta['frame_count'],int(m.free_scan_counts.flat[k]),0,a.number]
         if not self.pending:
             return
         candidates = []

@@ -418,7 +418,7 @@ class ExplorationMapping(Mapping):
         self.explorer.motion_evidence=self.stop_evidence(t)
         cmd=(0.,0.,0.) if t<4. else self._mission_command(t)
         if self.motion_guard is not None and not self.manual:
-            cmd=self.motion_guard.filter(self.explorer,cmd,t,self.imu_time)
+            cmd=self.motion_guard.filter(self.explorer,cmd,t,self.imu_time,self.home_control)
             if self.home_control is not None:self.home_control.last_command=cmd
         if self.explorer.current_conflict:self.save_conflict_snapshot()
         self.send_control(b'V',key,VELOCITY.pack(*cmd))
