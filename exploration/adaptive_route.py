@@ -139,13 +139,9 @@ def choose_verified(e, ranked, checks):
     return path,float(gain),info
 
 
-def propose(e, clear):
-    support = e.grid['supported']
-    if e.start_region is not None:
-        support = support | e.start_region.support
-    task,novelty,gap = e.task(),_novelty(e),_floor_deficit(e)
+def _candidates(e, angles, clear, novelty, gap, support, task):
     items = []
-    for yaw in headings(float(e.pose[2])):
+    for yaw in angles:
         legs = _leg(e,yaw,clear,novelty,gap,support,task)
         # Spread candidates over range as well as direction. Keep short
         # alternatives if the longest centreline lacks 3-D braking space.
@@ -157,8 +153,34 @@ def propose(e, clear):
                 break
         items.extend(selected)
     items.sort(key=lambda q:-q[0])
+    return items
+
+
+def propose(e, clear):
+    support = e.grid['supported']
+    if e.start_region is not None:
+        support = support | e.start_region.support
+    task,novelty,gap = e.task(),_novelty(e),_floor_deficit(e)
+    yaw = float(e.pose[2])
+    args = clear,novelty,gap,support,task
+    items = _candidates(e,headings(yaw),*args)
     e.selection_stats.update(adaptive_candidates=len(items),adaptive_headings=len({v[3] for v in items}))
-    return choose_route(e,items,novelty)
+    coarse = choose_route(e,items,novelty)
+    if (not e.cfg.get('local_navigation') or aisle.budget_left(e)<=35.
+            or (coarse and abs(wrap(coarse[0][-1][2]-yaw))<=math.pi/2)):
+        return coarse
+    # A narrow forward opening may lie between two 15-degree rays. Sample
+    # intermediate bearings before committing to a reversal. Apply the same
+    # novelty, camera gain, swept body, stopping and return checks to both.
+    angles = [wrap(yaw+sign*math.radians(k)) for k in range(5,46,5)
+              if k%15 for sign in (-1,1)]
+    extra = _candidates(e,angles,*args)
+    refined = choose_route(e,extra,novelty)
+    e.selection_stats.update(refine_candidates=len(extra),refine_selected=bool(refined))
+    if refined:
+        refined[2]['refined_heading']=True
+        return refined
+    return coarse
 
 
 def initial_view(e, proposal):

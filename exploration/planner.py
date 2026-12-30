@@ -549,6 +549,9 @@ class Explorer:
             snapshot_revision=result.get('map_revision'),live_revision=self.map.revision,
             adaptive_candidates=result.get('selection',{}).get('adaptive_candidates'),
             adaptive_feasible=result.get('selection',{}).get('adaptive_feasible'),
+            refine_candidates=result.get('selection',{}).get('refine_candidates'),
+            refine_selected=result.get('selection',{}).get('refine_selected'),
+            residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
             portal_scan=result.get('selection',{}).get('portal_scan'),
             bend_check=result.get('bend_check'),
@@ -583,6 +586,14 @@ class Explorer:
                     return False
                 if result['info'].get('residual_view'):
                     from .residual_views import fresh
+                    # A predicted arrival cannot establish the absence of a
+                    # forward leg. Re-select from the actual pose once, with
+                    # the measurements acquired over the final approach.
+                    if (self.cfg.get('local_navigation') and result.get('mode')=='prefetch'
+                            and result['info']['residual_view'].get('trigger')=='no_fresh_leg'
+                            and abs(wrap(path[-1][2]-self.pose[2]))>math.pi/2):
+                        self.selection_stats['status']='RECHECK_FORWARD_AT_ARRIVAL'
+                        return False
                     if not fresh(self,path):
                         self.selection_stats['status']='RESIDUAL_SWEEP_STALE'
                         return False
@@ -1290,6 +1301,13 @@ class Explorer:
         # lateral headroom, no low roof, no missing ground. The full fine
         # sweep is checked separately even when this inexpensive screen passes.
         if self.last_plan_info.get('portal') is not None:return False
+        # The measured escape to a turning refuge is proved at approach
+        # speed only. Keep it at that speed throughout the departure guard.
+        # The live follower and motion guard still validate every command.
+        if (self.cfg.get('local_navigation') and self.start_region is not None
+                and self.last_plan_info.get('departure_refuge') is not None
+                and self.max_displacement<=self.start_region.radius+self.map.radius):
+            return False
         if self._selector is not None and self._selector.pending and self._selection_mode=='prefetch':
             if aisle.approaching_wall(self) or (self._approaching_gap()
                     and math.dist(pose[:2],self.goal[:2])<1.85):

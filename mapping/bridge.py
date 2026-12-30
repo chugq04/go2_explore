@@ -328,6 +328,9 @@ def run(args):
             config['local_navigation']=True
         if args.duration is not None: config['max_duration_s']=args.duration
         node=ExplorationMapping(sock,folder,config,
+                                run_options=dict(stride=args.stride,headless=args.headless,
+                                    unpaced=args.unpaced,rviz=not (args.no_rviz or args.headless),
+                                    camera_panel=bool(config.get('camera_panel') and not args.headless)),
                                 exit_on_finish=args.exit_on_finish or args.headless or args.demo)
         print('Exploration assumptions:',config,flush=True)
     else:

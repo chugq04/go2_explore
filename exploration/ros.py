@@ -22,7 +22,7 @@ def json_value(value):
 
 
 class ExplorationMapping(Mapping):
-    def __init__(self,sock,folder,config,exit_on_finish=True):
+    def __init__(self,sock,folder,config,exit_on_finish=True,*,run_options=None):
         super().__init__(sock,folder)
         self.config=config
         self.gap=None;self.gap_time=-10.
@@ -56,7 +56,8 @@ class ExplorationMapping(Mapping):
             files.extend(['exploration/local_motion.py','exploration/transient.py','exploration/local_route.py'])
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}
         (folder/'launch.json').write_text(json.dumps(dict(config=config,source_hashes=self.source_hashes,
-            exit_on_finish=bool(exit_on_finish),hardware_connection=False),indent=2)+'\n')
+            exit_on_finish=bool(exit_on_finish),hardware_connection=False,
+            run_options=run_options),indent=2)+'\n')
         self.explorer=None
         self.home_control=None;self.home_requested=False;self.progress_at=None
         self.departure=None;self.progress_cells=0;self.last_panel=-1.;self.last_camera_count=0
