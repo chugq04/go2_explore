@@ -16,6 +16,34 @@ from .home_field import pivot_safe
 from .search import wrap
 
 
+def straight_refuge(e,path,info):
+    """A straight, fully checked exit may avoid two stationary flank scans.
+
+    Unknown flanks remain forbidden. Before changing the survey plan, prove a
+    return edge, a braking tail and a complete pivot past the launch patch.
+    During execution guard_departure still requires a fresh reachable refuge
+    from every slow stop and vetoes the command if that proof disappears.
+    """
+    if (not e.start_region or e.max_displacement>.10 or len(path)!=2
+            or not info.get('adaptive') or info.get('search_space')!='forward_corridor'
+            or info.get('portal') or info.get('closing_view')
+            or e.now<getattr(e,'_moving_until',-math.inf)):
+        return False
+    a,b=path
+    length=math.dist(a[:2],b[:2])
+    delta=np.subtract(b[:2],a[:2])
+    if (length<e.start_region.radius+e.map.radius or abs(wrap(a[2]-b[2]))>1.e-8
+            or delta@[math.cos(a[2]),math.sin(a[2])]<length-1.e-8):
+        return False
+    distance=min(length,3*e.map.radius)
+    q=(*np.add(a[:2],distance*delta/length),a[2])
+    if (not clear_pivot_disk(e,q) or not pivot_safe(e,q)
+            or not reserve(e,[a,q]) or not reserve(e,path)):
+        return False
+    info.update(departure_refuge=list(q),straight_refuge=True,escape_checks=0)
+    return True
+
+
 def survey_departure(e,path,info):
     """Point the tilted LiDAR at unseen low cells before leaving a safe pivot.
 

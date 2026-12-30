@@ -673,8 +673,9 @@ class Explorer:
             for a,b in zip(path,path[1:])):
             self.selection_stats['status']='INCOMPATIBLE_DIRECTION';return False
         if self.cfg.get('local_navigation') and result.get('mode')=='normal':
-            from .local_route import survey_departure
-            path=survey_departure(self,path,result['info'])
+            from .local_route import survey_departure,straight_refuge
+            if not straight_refuge(self,path,result['info']):
+                path=survey_departure(self,path,result['info'])
         # The worker never authorizes stale motion; revalidate every returned edge
         # against the latest map before replacing the current path.
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):
@@ -709,7 +710,8 @@ class Explorer:
                 self.failed.append((*path[-1],self.now));self.failed=self.failed[-48:]
                 self._handoff_counts['blocked']+=1
                 return False
-        refuge_index=2 if result['info'].get('departure_refuge') is not None else None
+        refuge_index=2 if (result['info'].get('departure_refuge') is not None
+                           and not result['info'].get('straight_refuge')) else None
         self.follower.set_path(path,refuge_index=refuge_index)
         if lateral is not None:
             self.last_lateral=self.now
