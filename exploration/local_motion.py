@@ -98,6 +98,8 @@ class MotionGuard:
         self.events = []
         self.hold_until = -math.inf
         self.restart = None
+        self.restart_epoch = None
+        self.blockers = []
         self.status = 'clear'
         self.counts = {}
 
@@ -174,6 +176,12 @@ class MotionGuard:
         result = tuple(cmd)
         state = 'clear'
         track = None
+        # Each restart check belongs to a specific interrupted leg. A new
+        # goal (or return) has its own live path and stopping verification.
+        # A manual cancellation invalidates the old goal as well.
+        epoch = getattr(e,'_route_epoch',None)
+        if self.restart_epoch is not None and self.restart_epoch != epoch:
+            self.restart = None
         if self.last is None or not (0 <= t-self.last <= .25 and -.02 <= clock-t <= .35):
             state,result = 'stale_stop',ZERO
         elif any(cmd):
@@ -191,6 +199,7 @@ class MotionGuard:
                     self.hold_until = t+.55
                     if cmd[0] > 0.:
                         self.restart = (t,float(e.pose[2]))
+                        self.restart_epoch = epoch
                         e._moving_until = t+2.8
         if state == 'clear' and t < self.hold_until:
             state,result = 'hold',ZERO
@@ -207,6 +216,15 @@ class MotionGuard:
                     self.restart = None
                 else:
                     state,result = 'recheck',ZERO
+                    rejection = getattr(e,'last_rejection',None) or {}
+                    voxel = rejection.get('details',{}).get('voxel')
+                    if voxel is not None and (not self.blockers or
+                            self.blockers[-1]['voxel']!=list(voxel)):
+                        k = np.ravel_multi_index(voxel,e.map.shape)
+                        proof = self.layer.pending.get(k)
+                        self.blockers.append(dict(t=t,voxel=list(voxel),
+                            reason=rejection.get('reason'),evidence=e.map.conflict_evidence([voxel])[0],
+                            tracked_counterframes=proof[3] if proof else None))
                     if t-since >= 3.5:
                         if home is not None:
                             home.obstructed(t)
@@ -231,5 +249,5 @@ class MotionGuard:
         return result
 
     def report(self):
-        return dict(transient=self.layer.report(),scans=self.frames,clusters_started=self.seq,masked_camera_hits=self.masked,
+        return dict(blockers=self.blockers,transient=self.layer.report(),scans=self.frames,clusters_started=self.seq,masked_camera_hits=self.masked,
                     decisions=self.counts,events=self.events)
