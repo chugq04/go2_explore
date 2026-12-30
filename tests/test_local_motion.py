@@ -217,3 +217,26 @@ class RestartTests(unittest.TestCase):
         e.valid=lambda p,q: True
         self.assertEqual(g.filter(e,(.15,0.,0.),2.1,2.1),(.15,0.,0.))
         self.assertIsNone(g.restart)
+
+
+class BlockedReturnTests(unittest.TestCase):
+    def test_only_late_persistent_occupancy_requests_early_return(self):
+        for reason,duration,request in (('unknown',10.,False),('occupied',90.,False),
+                                        ('occupied',10.,True)):
+            with self.subTest(reason=reason,duration=duration):
+                e=explorer()
+                e.pose[0]=.8
+                e.began=0.
+                e.start=np.zeros(3)
+                e.goal=np.array([2.,0.,0.])
+                e.cfg=dict(max_duration_s=duration)
+                e.camera_objective=object()
+                e.follower.yaw_speed=.2
+                e.valid=lambda a,b:False
+                e.last_rejection=dict(reason=reason)
+                g=MotionGuard()
+                g.restart=(1.,0.)
+                for t in (2.,5.):
+                    g.last=e.now=t
+                    self.assertEqual(g.filter(e,(.15,0.,0.),t,t),ZERO)
+                    self.assertEqual(getattr(e,'_blocked_return',False),request and t==5.)

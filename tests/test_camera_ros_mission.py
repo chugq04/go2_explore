@@ -82,3 +82,13 @@ class CameraDispatchTests(unittest.TestCase):
         self.assertEqual(self.e.active_result.state,'PARTIAL_UNRESOLVED')
         self.assertEqual(self.e.active_result.reasons[0],'coverage_invalidated_on_return')
         self.assertEqual(self.node.departure['coverage']['state'],'COVERAGE_COMPLETE')
+
+    def test_late_blockage_is_always_partial_on_return(self):
+        self.sample(0)
+        self.e._blocked_return=True
+        self.assertEqual(self.sample(1),(0.,0.,0.))
+        self.assertEqual(self.node.departure['trigger'],'persistent_blockage_partial')
+        self.dispatch(.3)
+        self.dispatch(1.)
+        self.assertTrue(self.node.home_control.success)
+        self.assertEqual(self.e.active_result.state,'PARTIAL_UNRESOLVED')
