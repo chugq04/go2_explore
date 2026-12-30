@@ -1,7 +1,10 @@
+import json
+from pathlib import Path
+import tempfile
 import unittest
 import numpy as np
 
-from tests.check_stage1 import CASES, REPEATS, complete, encounter, home_ok
+from tests.check_stage1 import CASES, REPEATS, complete, encounter, home_ok, recovery_motion, revision_folders
 
 
 class RegressionEvidence(unittest.TestCase):
@@ -15,6 +18,26 @@ class RegressionEvidence(unittest.TestCase):
         self.assertFalse(encounter(self.row, self.evidence, self.track))
         self.track[-1, 1:3] = [.6, 0.]
         self.assertTrue(encounter(self.row, self.evidence, self.track))
+
+    def test_report_excludes_return_and_nonfinite_motion(self):
+        path=np.vstack([self.track,[10.,0.,3.,0.]])
+        self.assertEqual(recovery_motion(self.evidence,path),(2.5,.6))
+        path[1,2]=np.nan
+        self.assertIsNone(recovery_motion(self.evidence,path)[1])
+        self.assertTrue(encounter(self.row,self.evidence,path))
+
+    def test_revision_scan_includes_failures_from_every_tree(self):
+        with tempfile.TemporaryDirectory() as d:
+            roots=[Path(d)/name for name in ('a','b')]
+            for root,name,commit,home in ((roots[0],'02','new',True),(roots[1],'01','new',False),
+                                         (roots[1],'00','old',True)):
+                (root/name).mkdir(parents=True)
+                (root/name/'local_trial.json').write_text(json.dumps(dict(commit=commit,home=home)))
+            self.assertEqual(revision_folders(roots,'new'),[roots[1]/'01',roots[0]/'02'])
+            with self.assertRaises(ValueError):
+                revision_folders(roots,'absent')
+            with self.assertRaises(ValueError):
+                revision_folders(roots+[Path(d)/'missing'],'new')
 
     def test_return_does_not_count_toward_recovery(self):
         self.evidence['return_started_s'] = 7.
