@@ -82,15 +82,19 @@ def check_evidence(folder, ref, report):
     assert np.array_equal(counts>=3,confirmed) and not (confirmed&~targets).any()
     gaps=targets&~confirmed
     result={}
-    for key,section,reference in (('floor',np.s_[:,:,0],ref[0]),
-                                  ('nonfloor',np.s_[:,:,1:],ref[1])):
+    for i,(key,section) in enumerate((('floor',np.s_[:,:,0]),('nonfloor',np.s_[:,:,1:]))):
         missing=gaps[section]
         bins=np.bincount(counts[section][missing],minlength=3)
         assert int(bins.sum())==report[key]['missing']
+        result[key]=dict(zero_one_two_frames=bins.tolist())
+        # A dynamic fixture has no matching static reference. Its saved
+        # first-hit counts still have to reproduce the decision masks.
+        if ref is None:
+            continue
         holes=np.argwhere(missing)
         holes[:,:2]+=origin
-        common=set(map(tuple,holes))&set(map(tuple,reference))
-        result[key]=dict(zero_one_two_frames=bins.tolist(),also_in_static_reference=len(common))
+        common=set(map(tuple,holes))&set(map(tuple,ref[i]))
+        result[key]['also_in_static_reference']=len(common)
     return result
 
 
