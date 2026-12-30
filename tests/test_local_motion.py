@@ -114,6 +114,33 @@ class EvidenceTests(unittest.TestCase):
         self.scan(self.hit,2.4)
         self.assertTrue(self.m.hits[self.cell])
 
+    def test_four_tenths_between_nanosecond_stamps(self):
+        # Two integer-ns stamps exactly 400 ms apart subtract to slightly
+        # more than .4 in binary seconds. All four through beams still apply.
+        begin = 10098000000*1.e-9
+        end = 10498000000*1.e-9
+        self.assertGreater(end-begin,.4)
+        self.track.born = 9.9
+        self.scan(self.hit,begin)
+        self.track.last=end
+        self.scan(self.hit,end,[self.track])
+        self.assertEqual(len(self.layer.pending),1)
+        for i in range(3):
+            self.beam(12.+i*.1)
+        self.assertTrue(self.m.hits[self.cell])
+        self.beam(12.3)
+        self.assertFalse(self.m.hits[self.cell])
+
+    def test_longer_hit_span_remains_occupied(self):
+        self.track.born=9.9
+        self.scan(self.hit,10.098)
+        self.track.last=10.49801
+        self.scan(self.hit,self.track.last,[self.track])
+        self.assertFalse(self.layer.pending)
+        for i in range(8):
+            self.beam(12.+i*.1)
+        self.assertTrue(self.m.hits[self.cell])
+
     def test_no_age_eviction(self):
         self.scan(self.hit,1.,[self.track])
         self.scan(np.empty((0,3)),100.)
