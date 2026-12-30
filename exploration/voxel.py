@@ -197,7 +197,7 @@ class VoxelMap:
         # Preserve ALL original beams for the exact geometric counterevidence test;
         # endpoint deduplication below is only a carving performance optimization.
         beam_points, beam_lengths = p, lengths
-        if (valid & ground).any():
+        if distinct and (valid & ground).any():
             q = endpoint[valid & ground,:2]
             flat = np.ravel_multi_index(q.T, self.shape[:2])
             # One support vote per XY cell/scan, so dense returns do not dominate.

@@ -23,10 +23,14 @@ def survey_departure(e,path,info):
     authorize entry. The caller checks all legs on the current map, and the
     ordinary follower checks the braking horizon at each scan.
     """
-    if (len(path)!=2 or info.get('search_space')!='forward_corridor'
-            or info.get('portal') or not e.start_region or e.max_displacement>.10):
+    if (len(path) not in (2,3) or info.get('search_space')!='forward_corridor'
+            or any(info.get(k) for k in ('portal','side_observation','survey_exit','component_inspection'))
+            or not e.start_region or e.max_displacement>.10):
         return path
-    a,b=path
+    start=path[0]
+    a,b=path[-2:]
+    if math.dist(start[:2],a[:2])>1.e-8:
+        return path
     m=e.map
     if math.dist(a[:2],b[:2])<2*m.radius or abs(wrap(b[2]-a[2]))>.01:
         return path
@@ -49,9 +53,10 @@ def survey_departure(e,path,info):
     angles=np.arctan2(side[need],along[need])
     offsets=[]
     groups=[]
-    # Scan the side with the most missing columns first, while the lidar
-    # still has its original standoff from the low cells.
-    for sign in sorted((-1.,1.),key=lambda s:-int((angles*s>0.).sum())):
+    # On an existing pivot sweep through the near side first. When aligned,
+    # prioritize the larger group while the original standoff is available.
+    initial=wrap(start[2]-a[2])
+    for sign in sorted((-1.,1.),key=lambda s:(initial*s<0.,-int((angles*s>0.).sum()))):
         group=angles[angles*sign>0.]
         if len(group):
             groups.append(ij[need][angles*sign>0.].tolist())
@@ -61,7 +66,7 @@ def survey_departure(e,path,info):
     prefix=[(*a[:2],wrap(a[2]+d)) for d in offsets]
     info['departure_survey']=dict(unknown_columns=len(angles),offsets=offsets,
                                   revision=m.revision,groups=groups,early_exits=[])
-    return [a,*prefix,a,b]
+    return [start,*prefix,a,b]
 
 
 def survey_remaining(e,group):

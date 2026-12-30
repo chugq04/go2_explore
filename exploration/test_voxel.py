@@ -146,5 +146,39 @@ class VoxelTests(unittest.TestCase):
         m=self.make()
         self.assertEqual(m.check_pose(0,0,0,ground_z=.3).reason,'unsupported')
 
+    def test_distinct_floor_beams_one_endpoint_and_one_vote_per_frame(self):
+        origin=(0.,0.,.5)
+        rays=np.array([[1.001,.101,0.],[1.049,.149,0.]])
+        ordinary=self.make(False,False)
+        dense=self.make(False,False)
+        ordinary.update(rays,origin,stamp=1.)
+        for _ in range(2):
+            dense.update(rays,origin,stamp=1.,dense_ground=True)
+        self.assertEqual(dense.free_scan_counts.max(),1)
+        self.assertEqual(dense.support_hits.max(),1)
+        new=np.argwhere((dense.free>0)&(ordinary.free==0))
+        self.assertTrue(len(new))
+        # Independent slab intersection with the actual finite beams.
+        for cell in new:
+            lo=dense.origin+cell*dense.resolution
+            hi=lo+dense.resolution
+            direction=rays-origin
+            a,b=(lo-origin)/direction,(hi-origin)/direction
+            begin=np.maximum(0.,np.min([a,b],axis=0).max(axis=1))
+            end=np.minimum(1.-.01/np.linalg.norm(direction,axis=1),np.max([a,b],axis=0).min(axis=1))
+            self.assertTrue((begin<=end).any())
+        dense.update(rays,origin,stamp=2.,dense_ground=True)
+        self.assertTrue((dense.free_scan_counts[tuple(new.T)]==2).all())
+
+    def test_dense_ground_respects_occlusion_and_never_erases_hits(self):
+        m=self.make(False,False)
+        sensor=(0.,0.,.5)
+        obstacle=(.8,.025,.10)
+        m.update([obstacle],sensor,stamp=1.,dense_ground=True)
+        self.assertEqual(m.free[tuple(m.world_to_grid([.93,.03,.035]))],0)
+        m.update([[1.,.03,0.]],sensor,stamp=2.,dense_ground=True)
+        self.assertEqual(m.hits[tuple(m.world_to_grid(obstacle))],1)
+        self.assertEqual(m.free[tuple(m.world_to_grid([1.06,.03,.0]))],0)
+
 
 if __name__=='__main__':unittest.main()
