@@ -680,7 +680,9 @@ class Explorer:
                 self.failed.append((*path[-1],self.now));self.failed=self.failed[-48:]
                 self._handoff_counts['blocked']+=1
                 return False
-        self.follower.set_path(path);self.goal=np.array(path[-1]);self.goal_since=self.now
+        refuge_index=2 if result['info'].get('departure_refuge') is not None else None
+        self.follower.set_path(path,refuge_index=refuge_index)
+        self.goal=np.array(path[-1]);self.goal_since=self.now
         self._route_epoch+=1
         if result['info'].get('residual_view'):
             self.last_residual=self.now

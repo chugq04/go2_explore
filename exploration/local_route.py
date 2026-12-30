@@ -182,9 +182,19 @@ def guard_departure(e,cmd):
                       pivot=list(q))
     if ok:
         return cmd
+    # During a confirmed encounter the forward escape check above is
+    # deliberately disabled. Stop and keep the goal for the next full check
+    # instead of turning a temporary hold into a permanently rejected leg.
+    if (fresh and v<=.15 and e.last_plan_info.get('departure_refuge')
+            and e.now<getattr(e,'_moving_until',-math.inf)):
+        return (0.,0.,0.)
     e.last_plan_info['turnaround_veto']=True
+    rejection=e.last_rejection if fresh else None
+    voxel=(rejection or {}).get('details',{}).get('voxel')
+    evidence=m.conflict_evidence([voxel])[0] if voxel is not None else None
     e.local_repairs.append(dict(t=e.now,reason='turnaround_unverified',pivot=list(q),
-                                revision=m.revision,rejection=e.last_rejection if fresh else 'stale'))
+                                revision=m.revision,rejection=rejection if fresh else 'stale',
+                                evidence=evidence))
     e.follower.reason='unsafe_swept_horizon'
     return (0.,0.,0.)
 

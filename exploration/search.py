@@ -87,11 +87,13 @@ class PathFollower:
         if not 0<self.turn_release<self.turn_threshold or self.heading_tolerance<=0:
             raise ValueError('Invalid heading hysteresis')
         self.path=[];self.index=0;self.reason='idle'
+        self.refuge_index=None
         self.turning=False
         self._settling_index=None
 
-    def set_path(self,path):
+    def set_path(self,path,*,refuge_index=None):
         self.path=list(path);self.index=1 if len(path)>1 else 0
+        self.refuge_index=refuge_index
         self.brake_offset=0.
         self._settling_index=None;self.turning=False
         self.reason='tracking' if len(path)>1 else 'idle'
@@ -105,6 +107,10 @@ class PathFollower:
             segment_length=math.hypot(tx-previous[0],ty-previous[1])
             is_turn=segment_length<1e-7
             position_tolerance=min(.12,max(.035,segment_length*.35))
+            # Ordinary arrival tolerance can end the approach short of the
+            # measured turning site. Only tighten it on this particular leg.
+            if self.index==self.refuge_index:
+                position_tolerance=min(position_tolerance,.06)
             if self.index==len(self.path)-1:position_tolerance=min(position_tolerance,self.final_position_limit)
             if not is_turn and dist<position_tolerance:self._settling_index=self.index
             settling=self._settling_index==self.index

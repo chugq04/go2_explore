@@ -104,7 +104,8 @@ class HomeControl:
         self._follower.final_position_limit=.04 if info.get('method')=='offset_home_approach' else .12
         self._follower.set_path(path);self.phase='following'
         self._last_plan['acceptance']='latest_map_verified'
-        self._events.append(dict(time=now,event='return_route_accepted',poses=len(path)))
+        self._events.append(dict(time=now,event='return_route_accepted',poses=len(path),
+                                 method=info.get('method'),path=path))
 
     def _stopped(self):
         evidence=getattr(self.e,'motion_evidence',None)
@@ -149,8 +150,11 @@ class HomeControl:
             if command[0]< -1e-10:return self._finish(now,False,'reverse_command_rejected')
             if self._follower.reason in ('unsafe_swept_horizon','path_tracking_deviation',
                     'reverse_primitive_requires_replan','arrived','idle'):
+                self._events.append(dict(time=now,event='route_replan_required',
+                    reason=self._follower.reason,index=self._follower.index,pose=pose.tolist(),
+                    rejection=(getattr(self.e,'last_rejection',None)
+                               if self._follower.reason=='unsafe_swept_horizon' else None)))
                 self._follower.set_path([]);self.phase='replan_wait'
-                self._events.append(dict(time=now,event='route_replan_required'))
                 return ZERO
             self.last_command=tuple(float(v) for v in command);return self.last_command
         if now-self._last_try>=1.:

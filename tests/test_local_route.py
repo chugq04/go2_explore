@@ -249,9 +249,26 @@ class DepartureSurvey(unittest.TestCase):
         self.assertEqual(e.last_plan_info['escape_checks'],1)
         e._moving_until=e.now+1.
         self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
+        self.assertEqual(e.follower.reason,'tracking')
+        self.assertNotIn('turnaround_veto',e.last_plan_info)
         e._moving_until=e.now-1.
+        self.assertEqual(guard_departure(e,cmd),cmd)
         m.hits[tuple(m.world_to_grid([.93,0.,.22]))]=1
         self.assertEqual(guard_departure(e,cmd),(0.,0.,0.))
+        self.assertEqual(e.follower.reason,'unsafe_swept_horizon')
+
+    def test_turns_start_closer_to_refuge_and_reset_with_new_route(self):
+        e=self.launch(signs=())
+        path=[(0.,0.,0.),(0.,0.,0.),(.6,0.,0.),(.6,0.,.6)]
+        f=e.follower
+        f.set_path(path,refuge_index=2)
+        f.command(path[0],e.valid)
+        self.assertGreater(f.command((.5,0.,0.),e.valid)[0],0.)
+        self.assertEqual(f.index,2)
+        self.assertGreater(f.command((.55,0.,0.),e.valid)[2],0.)
+        f.set_path(path)
+        f.command(path[0],e.valid)
+        self.assertGreater(f.command((.5,0.,0.),e.valid)[2],0.)
 
     def test_unavailable_first_ring_still_reconnects_on_another_verified_pivot(self):
         from unittest.mock import patch
