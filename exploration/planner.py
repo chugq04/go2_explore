@@ -666,6 +666,11 @@ class Explorer:
                 return False
         if result['info'].get('adaptive'):
             from .adaptive_route import reserve
+            if result['info'].get('closing_view',{}).get('arrival_pivot_checked'):
+                from .closing_views import pivot_margin
+                if not pivot_margin(self,*path[-2:]):
+                    self.selection_stats['status']='CLOSING_PIVOT_LOST'
+                    return False
             if not reserve(self,path):
                 self.selection_stats['status']='ADAPTIVE_RESERVE_LOST'
                 return False

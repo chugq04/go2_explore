@@ -44,6 +44,20 @@ def useful(counts):
     return n>=30 and (floor>=8 or low>=5 or weak>=10 or n>=90)
 
 
+def pivot_room(e, a, b):
+    """Avoid losing an inward exit to stance drift on a large outward sweep."""
+    if not e.cfg.get('local_navigation') or abs(wrap(b[2]-a[2])) <= math.pi/2:
+        return True
+    dx,dy = e.start[:2]-a[:2]
+    if math.hypot(dx,dy) > 2*e.map.radius:
+        return True
+    home = math.atan2(dy,dx)
+    if abs(wrap(home-b[2])) <= abs(wrap(home-a[2])):
+        return True
+    from .local_route import clear_pivot_disk
+    return clear_pivot_disk(e,a)
+
+
 def fresh(e, path):
     """Validate the actual pivot and its new views on the live map."""
     if len(path)!=2 or not e.boundary_trusted or math.dist(path[0][:2],path[1][:2])>1.e-8:
@@ -55,7 +69,7 @@ def fresh(e, path):
         return False
     if abs(turn)/e.cfg['yaw_speed_rps']+1.>aisle.budget_left(e):
         return False
-    return e.valid(a,b) and useful(next(gains(e,a,[b])))
+    return pivot_room(e,a,b) and e.valid(a,b) and useful(next(gains(e,a,[b])))
 
 
 def offer(e, reason):
@@ -95,7 +109,7 @@ def offer(e, reason):
         score=(n+floor*2+low*3+weak)/(3.+eta+back/e.cfg['yaw_speed_rps']*.55)
         ranked.append((score,q,counts,eta))
     for score,q,(n,floor,low,weak),eta in sorted(ranked,reverse=True):
-        if not e.valid(start,q):
+        if not pivot_room(e,start,q) or not e.valid(start,q):
             continue
         info=dict(search_space='residual_camera_sweep',reason='clear',
                   residual_view=dict(trigger=reason,extra_targets=n,floor=floor,low=low,

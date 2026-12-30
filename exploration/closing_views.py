@@ -12,6 +12,30 @@ from .return_route import plan_return
 from .search import wrap
 
 
+def closing_lengths(e, length, cap, to_home):
+    """Try measured stopping distances before a coarse fractional cut.
+
+    A 20% cut on a long straight can put the next camera pivot much
+    farther from the intended refuge than the braking tail requires.
+    """
+    sizes = [length, .8*length, .6*length]
+    if to_home and e.cfg.get('local_navigation'):
+        stop = .15*e.follower.horizon
+        sizes.extend(length-k*stop for k in (1, 2))
+    return sorted({min(d, cap) for d in sizes if min(d, cap) >= e.map.radius}, reverse=True)
+
+
+def pivot_margin(e, a, b):
+    """Also check where the follower may declare arrival before the goal."""
+    from .local_route import clear_pivot_disk
+    dx,dy = b[0]-a[0],b[1]-a[1]
+    length = math.hypot(dx,dy)
+    if length <= .12:
+        return False
+    early = (b[0]-.12*dx/length,b[1]-.12*dy/length,b[2])
+    return clear_pivot_disk(e,early) and clear_pivot_disk(e,b)
+
+
 def arc_available(e,path):
     """Score only the nominal fillet. Live guards still own all arc commands."""
     from .curve import RADIUS,RATE,guard
@@ -69,15 +93,16 @@ def closing_view(e):
     # When a smaller branch remains affordable prefer the ordinary selector.
     if estimated+math.pi/rate+2*e.camera_coverage.max_range/speed<left:
         return None
-    for fraction in (1.,.8,.6):
-        size=min(length*fraction,(left-turn/rate-1.)*speed)
-        if size<e.map.radius:
-            break
+    to_home = math.dist(q[:2],e.start[:2]) <= .15
+    for size in closing_lengths(e,length,(left-turn/rate-1.)*speed,to_home):
         b=(a[0]+size*math.cos(yaw),a[1]+size*math.sin(yaw),yaw)
         leg=prefix+[b]
+        check_pivot = (to_home and e.cfg.get('local_navigation',False)
+                       and math.dist(b[:2],e.start[:2]) <= 2*e.map.radius)
         if (corridor_retrace(e,leg)
                 or any(e.now-t<15. and math.dist(b[:2],(x,y))<.45 for x,y,_,t in e.failed)
                 or not all(e.valid(u,v) for u,v in zip(leg,leg[1:]))
+                or (check_pivot and not pivot_margin(e,a,b))
                 or not reserve(e,leg)):
             continue
         local,full=route_gains(e,a,[leg,path])
@@ -89,6 +114,8 @@ def closing_view(e):
                   closing_view=dict(method=meta['method'],estimated_path_m=d,
                     estimated_path_s=estimated,estimated_repeat_m=overlap,
                     leg_targets=local[0],path_targets=full[0],pending_budget_s=left))
+        if check_pivot:
+            info['closing_view']['arrival_pivot_checked']=True
         e.selection_stats.update(status='SELECTED_CLOSING_VIEW')
         return leg,float(local[0]),info
     return None
