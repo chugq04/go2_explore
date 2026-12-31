@@ -210,6 +210,41 @@ class AdaptiveTests(unittest.TestCase):
             self.assertFalse(e.selection_stats['refine_selected'])
             self.assertFalse(e.camera_coverage.records)
 
+    def bend_case(self,yaw,sign,blocked=False):
+        e=fixture(yaw)
+        e.cfg['local_navigation']=True
+        short=wrap(yaw-sign*math.pi/2)
+        opening=wrap(yaw+sign*math.radians(85.))
+        def candidates(worker,angles,*args):
+            return [(1.,d,(d*math.cos(a),d*math.sin(a)),a,1.)
+                    for a,d in ((short,.8),(opening,2.6))
+                    if any(abs(wrap(a-b))<1.e-8 for b in angles)]
+        original=e.valid
+        def check(a,b):
+            if (blocked and math.dist(a[:2],b[:2])>2.
+                    and abs(wrap(a[2]-opening-math.pi))<1.e-7):
+                return False
+            return original(a,b)
+        stats=e.selection_stats
+        with patch.object(route,'_candidates',side_effect=candidates),patch.object(e,'valid',side_effect=check):
+            path,gain,info=choose(e)
+            self.assertTrue(route.reserve(e,path))
+            self.assertTrue(forward(path))
+        self.assertIs(e.selection_stats,stats)
+        self.assertEqual(info['short_bend']['candidates'],1)
+        self.assertEqual(info['short_bend']['selected'],not blocked)
+        self.assertAlmostEqual(wrap(path[-1][2]-(short if blocked else opening)),0.)
+        self.assertGreater(gain,0.)
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_short_bend_compares_both_sides_after_rotation(self):
+        for yaw,sign in ((2.9,1),(-2.9,-1)):
+            self.bend_case(yaw,sign)
+
+    def test_short_bend_kept_if_alternate_return_is_blocked(self):
+        self.bend_case(.2,1,True)
+
     def test_prefetched_reversal_waits_for_current_measurements(self):
         e=fixture(2.9)
         e.cfg['local_navigation']=True

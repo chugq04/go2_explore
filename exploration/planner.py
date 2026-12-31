@@ -556,6 +556,7 @@ class Explorer:
             adaptive_feasible=result.get('selection',{}).get('adaptive_feasible'),
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
+            short_bend=result.get('selection',{}).get('short_bend'),
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
             observation_exits=result.get('selection',{}).get('observation_exits'),
             pivot_candidates=result.get('selection',{}).get('pivot_candidates'),

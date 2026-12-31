@@ -389,21 +389,45 @@ def propose(e, clear):
     items = _candidates(e,headings(yaw),*args)
     e.selection_stats.update(adaptive_candidates=len(items),adaptive_headings=len({v[3] for v in items}))
     coarse = choose_route(e,items,novelty)
-    if (not e.cfg.get('local_navigation') or aisle.budget_left(e)<=35.
-            or (coarse and abs(wrap(coarse[0][-1][2]-yaw))<=math.pi/2)):
+    if not e.cfg.get('local_navigation') or aisle.budget_left(e)<=35.:
         return coarse
-    # A narrow forward opening may lie between two 15-degree rays. Sample
-    # intermediate bearings before committing to a reversal. Apply the same
-    # novelty, camera gain, swept body, stopping and return checks to both.
-    angles = [wrap(yaw+sign*math.radians(k)) for k in range(5,46,5)
-              if k%15 for sign in (-1,1)]
-    extra = _candidates(e,angles,*args)
-    refined = choose_route(e,extra,novelty)
-    e.selection_stats.update(refine_candidates=len(extra),refine_selected=bool(refined))
-    if refined:
-        refined[2]['refined_heading']=True
-        return refined
-    return coarse
+    turn=abs(wrap(coarse[0][-1][2]-yaw)) if coarse else math.pi
+    if turn>math.pi/2:
+        # Try to preserve a forward departure before considering a reversal.
+        angles = [wrap(yaw+sign*math.radians(k)) for k in range(5,46,5)
+                  if k%15 for sign in (-1,1)]
+        extra = _candidates(e,angles,*args)
+        refined = choose_route(e,extra,novelty)
+        e.selection_stats.update(refine_candidates=len(extra),refine_selected=bool(refined))
+        if refined:
+            refined[2]['refined_heading']=True
+            coarse=refined
+    if coarse is None:
+        return None
+    path,_,info=coarse
+    turn=abs(wrap(path[-1][2]-yaw))
+    if turn<math.pi/4 or info['length_m']>=2*e.map.radius:
+        return coarse
+    # A short cross-aisle step can be followed by another large pivot.
+    # Test both shoulders between the coarse rays. Keep the original when
+    # no longer, higher-ranked and fully reversible observation is available.
+    angles=[wrap(yaw+sign*math.radians(k)) for k in range(50,106,5)
+            if k%15 for sign in (-1,1)]
+    extra=[item for item in _candidates(e,angles,*args)
+           if item[1]>=info['length_m']+e.map.radius]
+    previous=dict(e.selection_stats)
+    longer=choose_route(e,extra,novelty)
+    keep=bool(longer and longer[2]['rank']>info['rank'])
+    if not keep:
+        e.selection_stats.clear()
+        e.selection_stats.update(previous)
+    detail=dict(original_length_m=info['length_m'],original_turn_rad=turn,
+                original_rank=info['rank'],candidates=len(extra),
+                alternate_rank=longer[2]['rank'] if longer else None,selected=keep)
+    e.selection_stats['short_bend']=detail
+    choice=longer if keep else coarse
+    choice[2]['short_bend']=detail
+    return choice
 
 
 def initial_view(e, proposal):
