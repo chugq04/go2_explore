@@ -23,6 +23,53 @@ def obstruction(e):
     e.grid=m.query_2d()
 
 
+class CorridorGuard(unittest.TestCase):
+    def test_actual_heading_and_full_speed_dependent_tail(self):
+        from exploration.local_route import guard_corridor
+        for v,d in ((.15,.168),(.25,.3),(.5,.8)):
+            e=sample()
+            e.pose[2]=.11
+            e.last_plan_info.update(adaptive=True)
+            cmd=(v,0.,0.)
+            self.assertEqual(guard_corridor(e,cmd),cmd)
+            with patch('exploration.local_route.bypass_reserve',return_value=False):
+                self.assertEqual(guard_corridor(e,cmd),(0.,0.,0.))
+            record=e.local_repairs[-1]
+            self.assertEqual(record['reason'],'tracking_margin_lost')
+            np.testing.assert_allclose(record['pivot'],[d*np.cos(.11),d*np.sin(.11),.11])
+            self.assertFalse(schedule(e))
+            self.assertEqual(e.follower.reason,'unsafe_swept_horizon')
+
+    def test_no_escape_without_return_or_across_a_moving_obstacle(self):
+        from exploration.local_route import guard_corridor
+        for reason in ('clear','reverse','movement','short'):
+            e=sample()
+            e.last_plan_info.update(adaptive=True)
+            if reason=='movement':e._moving_until=e.now+1.
+            if reason=='short':e.follower.path[-1]=(.25,0.,0.)
+            cmd=(.15,0.,0.)
+            with patch('exploration.local_route.clear_pivot_disk',side_effect=lambda e,q:q[0]>.4), \
+                 patch('exploration.local_route.pivot_safe',return_value=False), \
+                 patch.object(e,'valid',side_effect=lambda a,b:reason!='reverse' or b[0]>=a[0]):
+                output=guard_corridor(e,cmd)
+            if reason=='clear':
+                self.assertEqual(output,cmd)
+                self.assertEqual(e.last_plan_info['corridor_escape_checks'],1)
+            else:
+                self.assertEqual(output,(0.,0.,0.))
+                self.assertEqual(e.local_repairs[-1]['reason'],'corridor_turn_unverified')
+
+    def test_turns_side_steps_and_portals_have_separate_guards(self):
+        from exploration.local_route import guard_corridor
+        e=sample()
+        e.last_plan_info.update(adaptive=True)
+        with patch('exploration.local_route.bypass_reserve',side_effect=AssertionError):
+            for cmd in ((.12,0.,.18),(0.,.15,0.),(0.,0.,0.)):
+                self.assertEqual(guard_corridor(e,cmd),cmd)
+            e.last_plan_info['portal']=True
+            self.assertEqual(guard_corridor(e,(.15,0.,0.)),(.15,0.,0.))
+
+
 class FallbackTests(unittest.TestCase):
     def test_late_detour_filtered_in_worker_without_banning_homeward_view(self):
         e=sample()

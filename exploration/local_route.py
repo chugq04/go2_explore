@@ -162,13 +162,64 @@ def clear_pivot_disk(e,q):
     return True
 
 
+def guard_corridor(e,cmd):
+    """Veto straight exploration motion that would consume the last pivot.
+
+    Called after the follower and traffic checks. Use the measured bearing
+    rather than the planned centreline after a turn. A narrow interval may
+    be bridged only on a checked continuation to a measured turning site.
+    """
+    info=e.last_plan_info
+    if (cmd[0]<=0. or cmd[1] or cmd[2] or not e.cfg.get('local_navigation') or info.get('portal')
+            or not (info.get('adaptive') or info.get('fallback_reserve')
+                    or info.get('search_space')=='local_reconnection')):
+        return cmd
+    f=e.follower
+    if not 0 < f.index < len(f.path):
+        return cmd
+    a=tuple(e.pose)
+    v=cmd[0]
+    stop=.80 if v>.25 else v*(max(1.2,f.horizon) if v>.15 else f.horizon)
+    c,s=math.cos(a[2]),math.sin(a[2])
+    def at(d):
+        return (a[0]+d*c,a[1]+d*s,a[2])
+    q=at(stop)
+    padded=bypass_reserve(e,a,q)
+    if padded and (clear_pivot_disk(e,q) or pivot_safe(e,q)):
+        return cmd
+    if padded and e.now>=getattr(e,'_moving_until',-math.inf):
+        end=f.path[f.index]
+        remaining=(end[0]-a[0])*c+(end[1]-a[1])*s
+        for gap in (e.map.radius*.5,e.map.radius,1.5*e.map.radius,2*e.map.radius):
+            d=min(remaining,stop+gap)
+            if d<=stop:
+                break
+            pivot=at(d)
+            tail=at(d+.15*f.horizon)
+            back=wrap(a[2]+math.pi)
+            if (clear_pivot_disk(e,pivot) and bypass_reserve(e,a,tail)
+                    and aisle.open_leg(e,[a,tail]) and e.valid(a,tail)
+                    and e.valid((*pivot[:2],back),(*a[:2],back))):
+                info['corridor_escape_checks']=info.get('corridor_escape_checks',0)+1
+                return cmd
+            if d>=remaining:
+                break
+    reason='tracking_margin_lost' if not padded else 'corridor_turn_unverified'
+    info['corridor_veto']=reason
+    e.local_repairs.append(dict(t=e.now,reason=reason,pivot=list(q),revision=e.map.revision,
+                                pose=list(a),target=list(f.path[f.index])))
+    f.reason='unsafe_swept_horizon'
+    return (0.,0.,0.)
+
+
 def guard_departure(e,cmd):
     """Keep a turnaround at the current braking endpoint across route changes."""
     m=e.map
     v,vy,w=cmd
-    if (v<=0. or vy or w or e.start_region is None
-            or e.max_displacement>e.start_region.radius+m.radius):
+    if v<=0. or vy or w or e.start_region is None:
         return cmd
+    if e.max_displacement>e.start_region.radius+m.radius:
+        return guard_corridor(e,cmd)
     survey=e.last_plan_info.get('departure_survey')
     fresh=not survey or m.revision>survey['revision']
     x,y,yaw=e.pose
@@ -448,7 +499,9 @@ def schedule(e):
     if (not e.cfg.get('local_navigation') or not e.cfg.get('async_selection')
             or e.goal is None or e.corners is None or e.corners.active is not None
             or info.get('search_space') not in ('forward_corridor','sensor_grid_guidance_full_3d_verified')
-            or any(info.get(k) for k in ('portal','side_observation','survey_exit','component_inspection'))
+            # A lost escape is a veto on this goal. Let the planner put
+            # it on cooldown instead of immediately repairing to itself.
+            or any(info.get(k) for k in ('portal','side_observation','survey_exit','component_inspection','corridor_veto'))
             or f.index >= len(f.path) or f.reason not in ('tracking','unsafe_swept_horizon')
             or not .65 <= math.dist(e.pose[:2],e.goal[:2]) <= 6.):
         return False
