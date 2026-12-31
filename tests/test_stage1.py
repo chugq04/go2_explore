@@ -131,6 +131,31 @@ class Dwell(unittest.TestCase):
 
 
 class AppliedMotion(unittest.TestCase):
+    def test_pivot_effort_retains_counterturns_and_stops_at_side_steps(self):
+        from tests.departure_study import largest_pivot
+        from tests.route_metrics import command_intervals
+        t=np.arange(1,101)/10.
+        yaw=np.where((t<=3.)|(t>7.),.2,np.where(t>4.,-.2,0.))
+        side=.15*((t>7.)&(t<=8.))
+        commands=np.column_stack((t,t*0,side,np.where(side,0.,yaw)))
+        track=np.column_stack((t,t*0,t*0,np.angle(np.exp(1j*(3.+np.cumsum(commands[:,3])*.1)))))
+        pivot=largest_pivot(track,command_intervals(commands,.1,10.))
+        self.assertAlmostEqual(pivot['end_s'],7.)
+        self.assertAlmostEqual(pivot['pivot_s'],5.9)
+        self.assertAlmostEqual(pivot['command_abs_rad'],1.18)
+        self.assertAlmostEqual(pivot['lio_net_rad'],-.02)
+        self.assertIsNone(largest_pivot(track,command_intervals(commands,7.,8.)))
+
+    def test_unwrap_one_direction_turn_over_pi(self):
+        from tests.departure_study import largest_pivot
+        from tests.route_metrics import command_intervals
+        t=np.arange(0,32.01,.1)
+        track=np.column_stack((t,t*0,t*0,np.angle(np.exp(1j*.2*t))))
+        commands=np.column_stack((t,t*0,t*0,t*0+.2))[1:]
+        pivot=largest_pivot(track,command_intervals(commands,0.,31.))
+        self.assertAlmostEqual(pivot['lio_net_rad'],6.2)
+        self.assertAlmostEqual(pivot['command_abs_rad'],6.2)
+
     def test_goal_alone_or_checkpoint_after_stopping_is_not_side_evidence(self):
         from tests.departure_study import lateral_evidence
         for sign in (-1,1):

@@ -107,7 +107,39 @@ def retrace_by_phase(track, until, end, expected_m):
                 return_m=float((~outgoing & repeated).sum()*step))
 
 
-def summarize(folder,gui=True):
+def largest_pivot(track,intervals):
+    """Sum pure turns across pauses until ANY translation (including side).
+
+    Command effort and unwrapped LIO heading are distinct observations. A
+    full rotation in one direction does not register as a counterturn.
+    """
+    groups=[]
+    group=None
+    for event in intervals:
+        if event['kind'] in ('translation','mixed'):
+            group=None
+        if event['kind']!='turn_only':
+            continue
+        if group is None:
+            group=dict(start_s=event['start'],pivot_s=0.,command_abs_rad=0.,command_net_rad=0.)
+            groups.append(group)
+        delta=event['duration']*event['velocity'][2]
+        group['end_s']=event['end']
+        group['pivot_s']+=event['duration']
+        group['command_abs_rad']+=abs(delta)
+        group['command_net_rad']+=delta
+    if not groups:
+        return None
+    best=max(groups,key=lambda g:g['command_abs_rad'])
+    times=[best['start_s'],best['end_s']]
+    yaw=np.interp(times,track[:,0],np.unwrap(track[:,3]))
+    best['lio_net_rad']=float(yaw[1]-yaw[0])
+    xy=np.column_stack([np.interp(times,track[:,0],track[:,k]) for k in (1,2)])
+    best['lio_displacement_m']=float(np.linalg.norm(xy[1]-xy[0]))
+    return best
+
+
+def summarize(folder,gui=True,observations=False):
     from dwell import measure
     from flow_study import motion
     from route_metrics import command_intervals
@@ -146,6 +178,17 @@ def summarize(folder,gui=True):
         closing_options_filtered=sum(s.get('finishing_retraces',0) for s in decisions)
             if any('finishing_retraces' in s for s in decisions) else None,
         intervals=[])
+    if observations:
+        special=('branch_comparison','residual_view','observation_exit','pivot_preview','fallback_reserve')
+        summary['observations']=dict(
+            largest_pivot=largest_pivot(track,command_intervals(commands,track[0,0],end)),
+            max_selection_wall_s=max((s['worker_wall_s'] for s in decisions
+                                      if s.get('worker_wall_s') is not None),default=None),
+            rejected_approaches=sum(s.get('reserve_rejections',0) for s in decisions)
+                if any('reserve_rejections' in s for s in decisions) else None,
+            goals=[dict(time=g['time'],space=g['search'].get('search_space'),
+                        **{k:g['search'][k] for k in special if k in g['search']})
+                   for g in r['goals'] if g['time']<end and any(k in g['search'] for k in special)])
     for limit in [100.,120.,end]:
         if limit>end:
             continue
@@ -200,9 +243,10 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folders',type=Path,nargs='+')
     parser.add_argument('--headless-diagnostic',action='store_true')
+    parser.add_argument('--observations',action='store_true',help='Include pivot and approach diagnostics')
     parser.add_argument('--plot',type=Path)
     args=parser.parse_args()
-    runs=[summarize(f,not args.headless_diagnostic) for f in args.folders]
+    runs=[summarize(f,not args.headless_diagnostic,args.observations) for f in args.folders]
     if args.plot:
         keys=('mujoco','scene_sha256','body_sha256','budget_s','stride','traffic')
         if (args.headless_diagnostic or len({tuple(r[3][k] for k in keys) for r in runs})!=1
