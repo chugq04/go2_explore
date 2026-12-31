@@ -561,6 +561,7 @@ class Explorer:
             observation_exits=result.get('selection',{}).get('observation_exits'),
             pivot_candidates=result.get('selection',{}).get('pivot_candidates'),
             reserve_rejections=result.get('selection',{}).get('reserve_rejections',0),
+            home_detours_filtered=result.get('selection',{}).get('home_detours_filtered',0),
             finishing_retraces=result.get('selection',{}).get('finishing_retraces',0),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
@@ -1251,7 +1252,8 @@ class Explorer:
             deep_targets.append((gain,(*pos,angle)))
             # A budget limit or common start problem is not evidence that a
             # particular (x,y,yaw) target is bad. Do not blacklist it here.
-        stats['searched_all']=checked==count and stats['search_budget']==0 and not stats.get('reserve_rejections')
+        stats['searched_all']=(checked==count and stats['search_budget']==0
+                               and not stats.get('reserve_rejections') and not stats.get('home_detours_filtered'))
         stats['status']='SAMPLED_EXHAUSTED' if stats['searched_all'] else 'SEARCH_INCOMPLETE'
         if count:self._candidate_cursor=(offset+checked)%count
         if self.cfg.get('prefer_quick_useful_probe',False):

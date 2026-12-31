@@ -10,7 +10,7 @@ import numpy as np
 from scipy import ndimage as ndi
 
 from . import aisle
-from .glide import bypass_reserve
+from .glide import bypass_reserve, near_home_detour
 from .guidance import guide_path, verify_guide
 from .home_field import pivot_safe
 from .search import wrap
@@ -355,6 +355,13 @@ def reserved_approach(e,path,info):
     """
     if not path or not e.cfg.get('local_navigation') or e.cfg.get('camera_route')!='adaptive':
         return path
+    # The controller will veto a late outward detour even on a clear map.
+    # Try another candidate in this search instead of repeatedly handing
+    # back the same unusable goal. Never apply this to the return planner.
+    if near_home_detour(e,path):
+        stats=e.selection_stats
+        stats['home_detours_filtered']=stats.get('home_detours_filtered',0)+1
+        return []
     joined=[path[0]]
     last_straight=False
     for a,b in zip(path,path[1:]):

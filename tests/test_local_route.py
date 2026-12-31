@@ -24,6 +24,20 @@ def obstruction(e):
 
 
 class FallbackTests(unittest.TestCase):
+    def test_late_detour_filtered_in_worker_without_banning_homeward_view(self):
+        e=sample()
+        e.now=e.cfg['exploration_time_limit_s']-10.
+        e.start=np.array([-.9,0.,0.])
+        worker=snapshot(e)
+        out=[tuple(e.pose),(.5,0.,0.)]
+        back=[tuple(e.pose),(0.,0.,np.pi),(-.5,0.,np.pi)]
+        self.assertFalse(reserved_approach(worker,out,{}))
+        self.assertEqual(worker.selection_stats['home_detours_filtered'],1)
+        self.assertEqual(reserved_approach(worker,back,{}),back)
+        self.assertFalse(e.failed)
+        worker.now-=40.
+        self.assertEqual(reserved_approach(worker,out,{}),out)
+
     def test_merge_lattice_steps_preserves_turn_and_endpoint(self):
         e=sample()
         path=[(.1*i,0.,0.) for i in range(6)]+[(.5,.1*i,np.pi/2) for i in range(6)]
