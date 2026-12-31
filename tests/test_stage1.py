@@ -183,6 +183,31 @@ class AppliedMotion(unittest.TestCase):
             cmd[:,2]=0.
             self.assertFalse(audit()['verified'])
 
+    def test_exit_delay_opposite_turns_and_return_cutoff(self):
+        from tests.departure_study import side_exits
+        t=np.arange(1,141)/10.
+        x=.25*np.maximum(0.,t-5.)
+        track=np.column_stack((t,x,t*0,t*0))
+        cmd=np.column_stack((t,.25*(t>=5.),.15*(t<=2.),
+                             .2*((t>2.)&(t<=3.))-.2*((t>3.)&(t<=4.))))
+        rows=[dict(t=s,cells=2*s) for s in range(1,14)]
+        moves=[dict(applied_samples=20,last_applied_s=2.)]
+        def audit(end):
+            return side_exits(moves,cmd,track,rows,end)[0]
+        row=audit(12.)
+        self.assertAlmostEqual(row['delay_s'],3.)
+        self.assertAlmostEqual(row['command_abs_rad'],.4)
+        self.assertAlmostEqual(row['command_net_rad'],0.)
+        self.assertAlmostEqual(row['net_6s_m'],1.5)
+        self.assertAlmostEqual(row['clear_half_m_s'],5.)
+        self.assertEqual(row['confirmed_delta'],12)
+        self.assertIsNone(audit(5.)['first_forward_s'])
+        self.assertIsNone(audit(6.)['net_6s_m'])
+        self.assertIsNone(audit(6.)['clear_half_m_s'])
+        self.assertIsNone(audit(6.)['confirmed_delta'])
+        moves.append(dict(selected_s=4.,applied_samples=0))
+        self.assertIsNone(audit(12.)['delay_s'])
+
     def test_require_contiguous_physical_samples_from_start_to_exit(self):
         from tests.departure_study import check_applied_commands
         commands=np.zeros((6,4))

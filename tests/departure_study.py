@@ -91,6 +91,47 @@ def lateral_evidence(goals,commands,track,rows,until):
     return result
 
 
+def side_exits(moves,commands,track,rows,until):
+    """Diagnostic only. End each window before the next side step or return.
+
+    The first positive physical forward sample is not proof of motion. Report
+    the LIO displacement separately, including time to clear half a metre.
+    """
+    records=[]
+    for i,move in enumerate(moves):
+        if not move['applied_samples']:
+            continue
+        start=move['last_applied_s']
+        end=min(until,moves[i+1]['selected_s']) if i+1<len(moves) else until
+        part=commands[(commands[:,0]>start)&(commands[:,0]<end)]
+        forward=part[part[:,1]>.01]
+        first=float(forward[0,0]) if len(forward) else None
+        waiting=part if first is None else part[part[:,0]<first]
+        turns=waiting[np.abs(waiting[:,3])>.03,3]
+        row=dict(last_side_s=start,observed_until_s=end,first_forward_s=first,
+                 delay_s=round(first-start,3) if first is not None else None,
+                 pivot_s=len(turns)/10.,command_abs_rad=float(abs(turns).sum()/10.),
+                 command_net_rad=float(turns.sum()/10.),net_6s_m=None,
+                 clear_half_m_s=None,confirmed_delta=None,checkpoint_s=None)
+        records.append(row)
+        if first is None:
+            continue
+        origin=np.array([np.interp(first,track[:,0],track[:,k]) for k in (1,2)])
+        after=track[(track[:,0]>=first)&(track[:,0]<end)]
+        dist=np.linalg.norm(after[:,1:3]-origin,axis=1)
+        if (dist>=.50).any():
+            row['clear_half_m_s']=float(after[dist>=.50,0][0]-start)
+        stop=first+6.
+        if stop<end and stop<=track[-1,0]:
+            xy=np.array([np.interp(stop,track[:,0],track[:,k]) for k in (1,2)])
+            row['net_6s_m']=float(np.linalg.norm(xy-origin))
+        view=[r for r in rows if first<=r['t']<=stop and r['t']<end]
+        if len(view)>=2:
+            row.update(checkpoint_s=[view[0]['t'],view[-1]['t']],
+                       confirmed_delta=view[-1]['cells']-view[0]['cells'])
+    return records
+
+
 def retrace_by_phase(track, until, end, expected_m):
     """Split one full route so a return over the outbound trail is retained."""
     from flow_study import retrace_samples
@@ -139,7 +180,7 @@ def largest_pivot(track,intervals):
     return best
 
 
-def summarize(folder,gui=True,observations=False):
+def summarize(folder,gui=True,observations=False,exits=False):
     from dwell import measure
     from flow_study import motion
     from route_metrics import command_intervals
@@ -178,6 +219,12 @@ def summarize(folder,gui=True,observations=False):
         closing_options_filtered=sum(s.get('finishing_retraces',0) for s in decisions)
             if any('finishing_retraces' in s for s in decisions) else None,
         intervals=[])
+    if exits:
+        summary['side_exits']=side_exits(summary['lateral_goals'],commands,track,rows,end)
+        summary['side_choices']=[dict(t=s['time'],sides=s['lateral_ranked'],
+            candidates=s.get('lateral_exits'),selected=s.get('proposed')=='lateral_observation',
+            status=s['status'],accepted=s['accepted']) for s in decisions
+            if s.get('lateral_ranked') is not None]
     if observations:
         special=('branch_comparison','residual_view','observation_exit','pivot_preview','fallback_reserve',
                  'short_bend','corridor_veto','corridor_escape_checks','home_link')
@@ -277,10 +324,11 @@ if __name__=='__main__':
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('folders',type=Path,nargs='+')
     parser.add_argument('--headless-diagnostic',action='store_true')
+    parser.add_argument('--side-exits',action='store_true',help='Audit the motion following applied side steps')
     parser.add_argument('--observations',action='store_true',help='Include pivot and approach diagnostics')
     parser.add_argument('--plot',type=Path)
     args=parser.parse_args()
-    runs=[summarize(f,not args.headless_diagnostic,args.observations) for f in args.folders]
+    runs=[summarize(f,not args.headless_diagnostic,args.observations,args.side_exits) for f in args.folders]
     if args.plot:
         keys=('mujoco','scene_sha256','body_sha256','budget_s','stride','traffic')
         if (args.headless_diagnostic or len({tuple(r[3][k] for k in keys) for r in runs})!=1
