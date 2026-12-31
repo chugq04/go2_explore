@@ -1,7 +1,8 @@
 import unittest
+from unittest.mock import patch
 import numpy as np
 from exploration.async_select import snapshot
-from exploration.local_route import reconnect, regularize, reserve, schedule, worker
+from exploration.local_route import reconnect, regularize, reserve, reserved_approach, schedule, worker
 from tests.test_adaptive_route import fixture
 from tests.test_forward_handoffs import forward, result
 
@@ -20,6 +21,49 @@ def obstruction(e):
     i,j,k=m.world_to_grid([1.45,0.,.25])
     m.hits[i-2:i+3,j-2:j+3,k]=1
     e.grid=m.query_2d()
+
+
+class FallbackTests(unittest.TestCase):
+    def test_merge_lattice_steps_preserves_turn_and_endpoint(self):
+        e=sample()
+        path=[(.1*i,0.,0.) for i in range(6)]+[(.5,.1*i,np.pi/2) for i in range(6)]
+        info={}
+        checked=reserved_approach(e,path,info)
+        self.assertEqual(checked,[path[0],path[5],path[6],path[-1]])
+        self.assertTrue(info['fallback_reserve'])
+        self.assertEqual(info['joined_steps'],8)
+        self.assertTrue(reserve(e,checked))
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_no_shortcut_over_reverse_or_short_unreserved_leg(self):
+        e=sample()
+        for bad in ((.2,0.,0.),(.4,.1,0.),(.4,0.,.5)):
+            info={}
+            self.assertFalse(reserved_approach(e,[(0.,0.,0.),(.3,0.,0.),bad,(.9,0.,0.)],info))
+            self.assertNotIn('fallback_reserve',info)
+        self.assertEqual(e.selection_stats['reserve_rejections'],3)
+
+    def test_lost_braking_tail_at_handoff_is_a_stop(self):
+        e=sample()
+        e._clear_active_path()
+        info=dict(search_space='verified_probe',probe_action='forward')
+        path=reserved_approach(e,[(0.,0.,0.),(.3,0.,0.)],info)
+        self.assertTrue(path)
+        with patch.object(e,'valid',side_effect=lambda a,b: b[0]<=.30):
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(e.selection_stats['status'],'LOCAL_RESERVE_LOST')
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.follower.path)
+
+    def test_reject_probe_when_forward_return_is_blocked(self):
+        e=sample()
+        e._clear_active_path()
+        with patch.object(e,'_candidate_gain',return_value=100.), \
+             patch.object(e,'valid',side_effect=lambda a,b: b[0]>=a[0]):
+            e._select_probe()
+        self.assertEqual(e.last_plan_info.get('probe_action'),'turn')
+        self.assertTrue(e.selection_stats['reserve_rejections'])
+        self.assertFalse(e.camera_coverage.records)
 
 
 class LocalRoutes(unittest.TestCase):

@@ -363,6 +363,10 @@ def bypass(e,clear):
             if e.cfg.get('camera_route') in ('glide','adaptive'):
                 from .glide import BYPASS_RESERVE_M
                 info.update(lateral_reserve_m=BYPASS_RESERVE_M,nominal_path=path)
+            from .local_route import reserved_approach
+            path=reserved_approach(e,path,info)
+            if not path:
+                continue
             e.selection_stats.update(status='SELECTED_CAMERA_BYPASS')
             return path,float(sum(missing[k] for k in keys)),info
     return None

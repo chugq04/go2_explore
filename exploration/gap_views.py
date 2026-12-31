@@ -97,6 +97,7 @@ def visible_floor(e, xy, yaw, target):
 
 
 def inspection(e, clear):
+    from .local_route import reserved_approach
     if e.now-e.began < 22.:
         return None
     gaps = floor_components(e)
@@ -156,6 +157,9 @@ def inspection(e, clear):
         if len(path)<2:
             continue
         if memory is not None and (aisle.inspection_cost(e,path,memory) is None or not aisle.open_leg(e,path)):
+            continue
+        path=reserved_approach(e,path,info)
+        if not path:
             continue
         info.update(search_space='interior_camera_gap',gap=gap,score=score,
                     visible_floor_views=e.selection_stats['visible_floor_views'],component_inspection=True)

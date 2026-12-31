@@ -345,6 +345,36 @@ def reserve(e,path):
     return all(e.valid(a,b) for a,b in zip(back,back[1:]))
 
 
+def reserved_approach(e,path,info):
+    """Apply the local route contract to exploration fallback motion.
+
+    Lattice paths often split one straight into 10 cm cells. Only join
+    consecutive forward steps on exactly the same heading and line. Keep
+    every pivot, including its sign, and verify the full joined sweeps.
+    An unverified approach is not a finding about the target's visibility.
+    """
+    if not path or not e.cfg.get('local_navigation') or e.cfg.get('camera_route')!='adaptive':
+        return path
+    joined=[path[0]]
+    last_straight=False
+    for a,b in zip(path,path[1:]):
+        dx,dy=b[0]-a[0],b[1]-a[1]
+        c,s=math.cos(a[2]),math.sin(a[2])
+        straight=(abs(wrap(b[2]-a[2]))<1.e-10 and abs(dx*s-dy*c)<1.e-10
+                  and dx*c+dy*s>1.e-7)
+        if straight and last_straight:
+            joined[-1]=b
+        else:
+            joined.append(b)
+        last_straight=straight
+    if not reserve(e,joined):
+        stats=e.selection_stats
+        stats['reserve_rejections']=stats.get('reserve_rejections',0)+1
+        return []
+    info.update(fallback_reserve=True,joined_steps=len(path)-len(joined))
+    return joined
+
+
 def reconnect(e,target,budget=2.):
     start = tuple(e.pose)
     delta = np.subtract(target[:2],start[:2])

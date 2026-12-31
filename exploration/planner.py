@@ -24,6 +24,7 @@ from .recovery import plan_front_margin_retreat,validate_front_margin_retreat
 from .timing import measured,summary as timing_summary
 from .view_coverage import ViewCoverage
 from .guidance import route_with_start_connectors
+from .local_route import reserved_approach
 from .sweep import choose_sweep, choose_portal
 from . import aisle
 
@@ -558,6 +559,7 @@ class Explorer:
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
             observation_exits=result.get('selection',{}).get('observation_exits'),
             pivot_candidates=result.get('selection',{}).get('pivot_candidates'),
+            reserve_rejections=result.get('selection',{}).get('reserve_rejections',0),
             finishing_retraces=result.get('selection',{}).get('finishing_retraces',0),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
@@ -684,7 +686,7 @@ class Explorer:
         if not all(self.valid(a,b) for a,b in zip(path,path[1:])):
             self.selection_stats['status']='LATEST_MAP_RECHECK_FAILED';return False
         if (result['info'].get('search_space') in ('local_reconnection','departure_pivot')
-                or result['info'].get('local_bypass')):
+                or result['info'].get('local_bypass') or result['info'].get('fallback_reserve')):
             from .local_route import reserve
             from .home_field import pivot_safe
             refuge=result['info'].get('departure_refuge')
@@ -771,6 +773,7 @@ class Explorer:
                 self.valid,None if self.start_region is None else self.start_region.support,
                 allow_reverse=self.follower.allow_reverse,
                 max_wall_s=float(self.cfg.get('prefetch_reconnect_wall_s',.5)))
+            path=reserved_approach(self,path,info)
             if path:
                 result=dict(result,path=path,pose=self.pose.tolist(),info=dict(info,
                     prefetch_reconnect=True,original_snapshot_pose=old.tolist()))
@@ -862,9 +865,14 @@ class Explorer:
                 if self.cfg.get('global_home_field') and action!='turn':
                     from .home_field import pivot_safe
                     if not pivot_safe(self,target):continue
-                self.follower.set_path([tuple(self.pose),tuple(target)])
+                info=dict(reason='clear',search_space='verified_probe',probe_action=action)
+                path=[tuple(self.pose),tuple(target)]
+                if action!='turn':
+                    path=reserved_approach(self,path,info)
+                    if not path:continue
+                self.follower.set_path(path)
                 self.goal=target;self.goal_since=self.now;self.goal_timeout=self._path_timeout(self.follower.path)
-                self.last_plan_info=dict(reason='clear',search_space='verified_probe',probe_action=action)
+                self.last_plan_info=info
                 self.selection_stats['status']='SELECTED_PROBE'
                 self._probe_streak+=1
                 self.goal_log.append(dict(time=self.now,goal=target.tolist(),predicted_gain=predicted,fallback=action))
@@ -888,6 +896,9 @@ class Explorer:
             tolerance=float(self.cfg.get('deep_goal_tolerance_m',.12)))
         info=dict(info,deep_budget_recovery=True,requested_goal=list(goal),
                   original_short_search_budget_s=self.cfg.get('astar_wall_time_s',.30))
+        if path:
+            path=reserved_approach(self,path,info)
+            if not path:info['reason']='unverified_approach_reserve'
         if path:
             info['actual_goal']=list(path[-1])
             info['goal_position_error_m']=float(np.linalg.norm(np.asarray(path[-1][:2])-goal[:2]))
@@ -945,6 +956,7 @@ class Explorer:
                 self.valid,None if self.start_region is None else self.start_region.support,
                 allow_reverse=self.follower.allow_reverse,
                 max_wall_s=min(float(self.cfg.get('guide_connector_wall_s',4.)),max(.01,deadline-time.perf_counter())))
+            path=reserved_approach(self,path,info)
             if not path:
                 if deep_goal is None:deep_goal=(*pos,None)
                 continue
@@ -991,6 +1003,7 @@ class Explorer:
             stats['estimated_home_m']=self._home_cost
         if self.cfg.get('corridor_sweeps',False):
             proposal=None
+            tried_bypass=False
             if self.cfg.get('prefer_observed_overhead_corridors',False) and grid['overhead'].any():
                 proposal=choose_portal(self,clear)
             if proposal is None and self.cfg.get('row_sweeps'):
@@ -1011,9 +1024,9 @@ class Explorer:
                     # Try a two-segment continuation before reversing to scan.
                     # Enforce a measured braking tail and a way back as well.
                     from .visual_route import bypass
-                    from .local_route import reserve
+                    tried_bypass=True
                     alternative=bypass(self,clear)
-                    if alternative and alternative[1]>0 and reserve(self,alternative[0]):
+                    if alternative and alternative[1]>0 and alternative[2].get('fallback_reserve'):
                         proposal=alternative
                         proposal[2]['local_bypass']=True
                 if proposal is None and self.boundary_trusted:
@@ -1077,7 +1090,7 @@ class Explorer:
                     from .interior import inspection
                 proposal=inspection(self,clear)
             if proposal is None and not expanding and not aisle.enabled(self):proposal=choose_sweep(self,clear)
-            if proposal is None and rolling:
+            if proposal is None and rolling and not tried_bypass:
                 from .visual_route import bypass
                 proposal=bypass(self,clear)
             if proposal is not None and self.cfg.get('camera_route') in ('glide','adaptive'):
@@ -1221,6 +1234,8 @@ class Explorer:
                 if overlap>1. and d/.24+yaw/.2+overlap/.2+8.>aisle.budget_left(self):
                     continue
             if path:
+                path=reserved_approach(self,path,info)
+                if not path:continue
                 self._candidate_cursor=0;stats['status']='SELECTED'
                 if self.cfg.get('camera_route') in ('glide','adaptive'):
                     from .residual_views import before_revisit
@@ -1235,7 +1250,7 @@ class Explorer:
             deep_targets.append((gain,(*pos,angle)))
             # A budget limit or common start problem is not evidence that a
             # particular (x,y,yaw) target is bad. Do not blacklist it here.
-        stats['searched_all']=checked==count and stats['search_budget']==0
+        stats['searched_all']=checked==count and stats['search_budget']==0 and not stats.get('reserve_rejections')
         stats['status']='SAMPLED_EXHAUSTED' if stats['searched_all'] else 'SEARCH_INCOMPLETE'
         if count:self._candidate_cursor=(offset+checked)%count
         if self.cfg.get('prefer_quick_useful_probe',False):
