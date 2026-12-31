@@ -39,6 +39,20 @@ def choose(e):
 
 
 class ObservationExitTests(unittest.TestCase):
+    def test_reconsider_walk_on_measured_dwell_only(self):
+        e,clear=self.scene()
+        e.last_plan_info={}
+        self.assertIsNone(route.observation_exit(e,clear,None))
+        e.history=[[e.now-i/10.,*e.pose] for i in range(75,-1,-1)]
+        self.assertAlmostEqual(route.recent_dwell(e),7.5)
+        path,_,info=route.observation_exit(e,clear,None)
+        self.assertGreater(info['observation_exit']['dwell_s'],6.)
+        self.assertTrue(forward(path))
+        self.assertEqual(route.recent_dwell(snapshot(e,e.pose)),0.)
+        del e.history[-12:-3]
+        self.assertLess(route.recent_dwell(e),1.)
+        self.assertIsNone(route.observation_exit(e,clear,None))
+
     def scene(self,yaw=.47):
         e=fixture(yaw)
         e.cfg['local_navigation']=True

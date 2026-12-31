@@ -57,6 +57,24 @@ def reserve(e,path):
     return e.valid((*b[:2],yaw),(*a[:2],yaw))
 
 
+def recent_dwell(e):
+    """Time spent near the current measured position, for ranking only.
+
+    A future endpoint is never a visited pose. Discontinuities in LIO
+    history terminate the estimate instead of being counted as residence.
+    """
+    if getattr(e,'_prefetch_anchor',None) is not None:
+        return 0.
+    since=e.now
+    for t,x,y,*_ in reversed(e.history):
+        if not 0.<=since-t<=.35 or math.hypot(x-e.pose[0],y-e.pose[1])>.50:
+            break
+        since=t
+        if e.now-since>=25.:
+            break
+    return e.now-since
+
+
 def observation_exit(e, clear, sweep):
     """Compare a stationary view with observing during a turn AND an exit.
 
@@ -75,7 +93,9 @@ def observation_exit(e, clear, sweep):
     a=tuple(e.pose)
     previous=e.last_plan_info.get('lateral',{})
     after_side=previous.get('result')=='reached'
-    if not after_side and (not sweep or abs(wrap(sweep[0][-1][2]-a[2]))<1.1):
+    dwell=recent_dwell(e)
+    if (not after_side and dwell<6.
+            and (not sweep or abs(wrap(sweep[0][-1][2]-a[2]))<1.1)):
         return sweep
     rate=e.cfg['yaw_speed_rps']
     speed=min(.24,e.cfg['speed_mps'])
@@ -141,7 +161,7 @@ def observation_exit(e, clear, sweep):
         path,cost,eta,length,angle=choices[i]
         info=dict(reason='clear',search_space='forward_corridor',length_m=length,
                   travel_yaw=path[-1][2],adaptive=True,local_bypass=True,
-                  observation_exit=dict(after_side=after_side,turn_rad=angle,
+                  observation_exit=dict(after_side=after_side,dwell_s=dwell,turn_rad=angle,
                       motion_targets=extra,targets=counts[i][0],estimated_s=eta,
                       rate=score,stationary_rate=reference))
         if (not costly_departure(e,path,info) and local_reserve(e,path)
