@@ -171,6 +171,81 @@ def observation_exit(e, clear, sweep):
     return sweep
 
 
+def revisit_exit(e,sweep):
+    """After measured dwell, look for missing surfaces along a known lane.
+
+    Invoked only if no fresh departure was found. Use the same inspection
+    retrace policy as targeted gap views. An immediate about-face into the
+    previous aisle remains disallowed. Only translating gain can justify a
+    repeat, and a large scan alone never earns a departure.
+    """
+    from .local_route import reserve as local_reserve
+    from .mission_progress import corridor_retrace
+    from .residual_views import route_gains, useful, costly_departure
+    left=aisle.budget_left(e)
+    if (not e.cfg.get('local_navigation') or not e.boundary_trusted or left<=35.
+            or e.now<getattr(e,'_moving_until',-math.inf)
+            or (sweep and sweep[2].get('residual_view',{}).get('trigger')!='no_fresh_leg')):
+        return sweep
+    dwell=recent_dwell(e)
+    if dwell<6. or e.now-getattr(e,'last_lane_view',-math.inf)<24.:
+        return sweep
+    start=tuple(e.pose)
+    memory=aisle.trail(e)
+    field=getattr(e,'_home_field',None)
+    remaining=field.estimate if field else lambda xy:math.dist(xy,e.start[:2])
+    speed=min(.24,e.cfg['speed_mps'])
+    rate=e.cfg['yaw_speed_rps']
+    info=dict(search_space='observed_lane_view',adaptive=True,local_bypass=True,reason='clear')
+    candidates=[]
+    for deg in range(-130,131,10):
+        turn=math.radians(deg)
+        yaw=wrap(start[2]+turn)
+        pivot=(*start[:2],yaw)
+        for length in (1.1,1.55,2.1,2.65):
+            q=(start[0]+length*math.cos(yaw),start[1]+length*math.sin(yaw),yaw)
+            cell=e.map.world_to_grid(q[:2])
+            if (not e.map._valid(cell) or not e.grid['supported'][tuple(cell)]
+                    or e.grid['overhead'][tuple(cell)] or not bypass_reserve(e,pivot,q)
+                    or any(e.now-t<15. and math.dist(q[:2],(x,y))<.45 for x,y,_,t in e.failed)):
+                continue
+            path=[start,pivot,q] if deg else [start,q]
+            if (not aisle.open_leg(e,path) or corridor_retrace(e,path,info)
+                    or aisle.inspection_cost(e,path,memory) is None):
+                continue
+            _,repeat,_,_=aisle.path_stats(path,memory)
+            eta=1.5+abs(turn)/rate+length/speed
+            extra=max(0.,remaining(q[:2])-remaining(start[:2]))
+            if (not repeat or (extra>0 and eta+remaining(q[:2])/speed>left)
+                    or costly_departure(e,path,dict(search_space='forward_corridor'))):
+                continue
+            cost=eta+(1.6*repeat+extra)/speed
+            candidates.append((path,turn,length,repeat,cost))
+    e.selection_stats['lane_views']=len(candidates)
+    if not candidates:
+        return sweep
+    routes=[row[0] for row in candidates]
+    counts=list(route_gains(e,start,routes+[p[:-1] for p in routes]))
+    ranked=[]
+    for i,(_,turn,_,_,cost) in enumerate(candidates):
+        full=counts[i]
+        n,floor,low,weak=[v-u for v,u in zip(full,counts[i+len(routes)])]
+        if n<8 or not useful(full):
+            continue
+        score=(n+2*floor+3*low+weak)/cost
+        ranked.append((score,i,n))
+    for score,i,n in sorted(ranked,reverse=True)[:12]:
+        path,turn,length,repeat,_=candidates[i]
+        if not local_reserve(e,path) or not reserve(e,path):
+            continue
+        info.update(length_m=length,travel_yaw=path[-1][2],observation_exit=dict(
+            dwell_s=dwell,turn_rad=turn,overlap_m=repeat,targets=counts[i][0],
+            motion_targets=n,rate=score))
+        e.selection_stats.update(status='SELECTED_OBSERVED_LANE_VIEW')
+        return path,float(counts[i][0]),info
+    return sweep
+
+
 def exit_still_useful(e,path):
     """The latest camera measurements may have resolved a planned view."""
     from .residual_views import route_gains, useful

@@ -61,6 +61,40 @@ class ObservationExitTests(unittest.TestCase):
         clear=ndi.distance_transform_edt(~e.grid['obstacle'])*e.map.resolution
         return e,clear
 
+    def test_measured_dwell_allows_new_observations_on_a_known_lane(self):
+        for sign in (-1,1):
+            e,_=self.scene(0.)
+            # Arrive along a known lane, then look across it. Both directions
+            # are mirrored in robot coordinates, with no world-frame hints.
+            e.history=[[e.now-8.-i/10.,0.,sign*i*.02,-sign*math.pi/2]
+                       for i in range(140,0,-1)]
+            e.history.extend([e.now-i/10.,*e.pose] for i in range(80,-1,-1))
+            self.assertIsNone(route.revisit_exit(snapshot(e,e.pose),None))
+            path,gain,info=route.revisit_exit(e,None)
+            self.assertGreater(sign*path[-1][1],.55)
+            self.assertGreaterEqual(info['observation_exit']['motion_targets'],8)
+            self.assertGreater(info['observation_exit']['overlap_m'],0)
+            self.assertGreater(gain,0)
+            self.assertTrue(forward(path))
+            self.assertTrue(e._apply_selection_result(dict(result(e,path),info=info)))
+            self.assertIsNone(route.revisit_exit(e,None))
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_lane_revisit_respects_dwell_traffic_votes_and_escape(self):
+        e,_=self.scene(0.)
+        e.history=[[e.now-8.-i/10.,i*.03,0.,math.pi] for i in range(100,0,-1)]
+        self.assertIsNone(route.revisit_exit(e,None))
+        e.history.extend([e.now-i/10.,*e.pose] for i in range(80,-1,-1))
+        with patch.object(e,'_moving_until',e.now+1.,create=True):
+            self.assertIsNone(route.revisit_exit(e,None))
+        with patch('exploration.local_route.reserve',return_value=False):
+            self.assertIsNone(route.revisit_exit(e,None))
+        path,_,info=route.revisit_exit(e,None)
+        e.camera_objective.targets.fill(False)
+        self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertIsNone(route.revisit_exit(e,None))
+        self.assertFalse(e.camera_coverage.records)
+
     def test_pivot_preview_never_commits_future_rotation(self):
         e,clear=self.scene(-2.81)
         a=tuple(e.pose)

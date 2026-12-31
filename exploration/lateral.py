@@ -117,7 +117,7 @@ def offer(e,proposal):
         info=proposal[2]
         if (info.get('search_space')!='forward_corridor' or not info.get('adaptive')
                 or info.get('closing_view') or info.get('portal')
-                or abs(wrap(proposal[0][-1][2]-a[2]))<1.1):
+                or abs(wrap(proposal[0][-1][2]-a[2]))<math.pi/6-1.e-8):
             return proposal
     memory=aisle.trail(e)
     choices=[d for d in (.56,-.56,.40,-.40) if memory.query(offset(a,d)[:2])[0]>.30]
@@ -133,9 +133,12 @@ def offer(e,proposal):
     origin=home(a[:2])
     task=e.task()
     candidates=[]
+    stats=dict(safe_sides=0,qualified_pairs=0,verified_checks=0)
+    e.selection_stats['lateral_screen']=stats
     for d,side in sides:
         if not safe(e,a,d):
             continue
+        stats['safe_sides']+=1
         b=offset(a,d)
         for turn in TURNS:
             for length in LENGTHS:
@@ -173,7 +176,9 @@ def offer(e,proposal):
         score=weight(full)/cost/(1.+(turn/(math.pi/2))**2)
         if score>=reference:
             ranked.append((score,i,moving))
+    stats.update(qualified_pairs=len(ranked),direct_rate=reference)
     for score,i,moving in sorted(ranked,reverse=True)[:16]:
+        stats['verified_checks']+=1
         d,side,turn,length,path,_=candidates[i]
         if not exit_clear(e,path):
             continue

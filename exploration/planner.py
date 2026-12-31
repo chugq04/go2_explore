@@ -557,6 +557,8 @@ class Explorer:
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
             short_bend=result.get('selection',{}).get('short_bend'),
+            lane_views=result.get('selection',{}).get('lane_views'),
+            lateral_screen=result.get('selection',{}).get('lateral_screen'),
             lateral_exits=result.get('selection',{}).get('lateral_exits'),
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
             observation_exits=result.get('selection',{}).get('observation_exits'),
@@ -712,6 +714,13 @@ class Explorer:
                     self.failed=self.failed[-48:]
                     return False
         if result['info'].get('adaptive'):
+            if result['info'].get('search_space')=='observed_lane_view':
+                from .adaptive_route import recent_dwell
+                if (aisle.budget_left(self)<=35. or recent_dwell(self)<6.
+                        or self.now-getattr(self,'last_lane_view',-math.inf)<24.
+                        or aisle.inspection_cost(self,path,aisle.trail(self)) is None):
+                    self.selection_stats['status']='LANE_VIEW_STALE'
+                    return False
             from .adaptive_route import reserve
             if result['info'].get('observation_exit'):
                 from .adaptive_route import exit_still_useful
@@ -746,6 +755,8 @@ class Explorer:
         refuge_index=2 if (result['info'].get('departure_refuge') is not None
                            and not result['info'].get('straight_refuge')) else None
         self.follower.set_path(path,refuge_index=refuge_index)
+        if result['info'].get('search_space')=='observed_lane_view':
+            self.last_lane_view=self.now
         if lateral is not None:
             self.last_lateral=self.now
             self.corners.slow_since=None
@@ -1050,9 +1061,10 @@ class Explorer:
                     from .residual_views import face_home,offer
                     proposal=face_home(self) or offer(self,'no_fresh_leg')
                     if self.cfg.get('local_navigation'):
-                        from .adaptive_route import observation_exit,move_pivot
+                        from .adaptive_route import observation_exit,move_pivot,revisit_exit
                         proposal=observation_exit(self,clear,proposal)
                         proposal=move_pivot(self,clear,proposal)
+                        proposal=revisit_exit(self,proposal)
             if proposal is None and aisle.enabled(self) and self.cfg.get('camera_route')!='adaptive':
                 proposal=aisle.paired_view(self,clear) or aisle.inspect_home(self)
                 if proposal is None and self.cfg.get('camera_route')=='glide':
