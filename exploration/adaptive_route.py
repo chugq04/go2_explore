@@ -161,6 +161,105 @@ def exit_still_useful(e,path):
     return useful(full) and full[0]-turn[0]>=8
 
 
+def pivot_preview(e,path,delta):
+    """Check the braking tail, both directions and the signed future sweep."""
+    from .local_route import reserve as local_reserve
+    from .residual_views import pivot_room
+    b=path[-1]
+    target=(*b[:2],wrap(b[2]+delta))
+    return (reserve(e,path) and local_reserve(e,path) and pivot_room(e,b,target)
+            and e.valid(b,target) and e.valid(target,b))
+
+
+def move_pivot(e,clear,sweep):
+    """Compare observing here with a new view on a forward baseline.
+
+    Travel can have little instantaneous gain facing a blank surface even
+    when a turn from a new baseline exposes useful surfaces. Predict that
+    turn explicitly but commit only the approach, never its future yaw.
+    """
+    from .mission_progress import corridor_retrace
+    from .residual_views import route_gains, useful, costly_departure
+    if not sweep or sweep[2].get('residual_view',{}).get('trigger')!='no_fresh_leg':
+        return sweep
+    a=tuple(e.pose)
+    turn=wrap(sweep[0][-1][2]-a[2])
+    left=aisle.budget_left(e)
+    if (not e.cfg.get('local_navigation') or not e.boundary_trusted or abs(turn)<1.35
+            or left<18. or e.last_plan_info.get('pivot_preview')
+            or e.now<getattr(e,'_moving_until',-math.inf)):
+        return sweep
+    memory=aisle.trail(e)
+    task=e.task()
+    rate=e.cfg['yaw_speed_rps']
+    speed=min(.24,e.cfg['speed_mps'])
+    field=getattr(e,'_home_field',None)
+    home=field.estimate if field else lambda p: math.dist(p,e.start[:2])
+    options=[]
+    for deg in (0,-7,7,-15,15,-25,25,-40,40):
+        angle=math.radians(deg)
+        yaw=wrap(a[2]+angle)
+        p=(*a[:2],yaw)
+        for length in (2.8,2.15,1.55,1.1):
+            q=(a[0]+length*math.cos(yaw),a[1]+length*math.sin(yaw),yaw)
+            cell=e.map.world_to_grid(q[:2])
+            if (not e.map._valid(cell) or not task[tuple(cell)] or not e.grid['supported'][tuple(cell)]
+                    or clear[tuple(cell)]<e.map.radius+.12 or memory.query(q[:2])[0]<.6
+                    or any(e.now-t<15. and math.dist(q[:2],(x,y))<.45 for x,y,_,t in e.failed)):
+                continue
+            path=[a,p,q] if deg else [a,q]
+            if (corridor_retrace(e,path) or not aisle.open_leg(e,path)
+                    or not bypass_reserve(e,p,q)):
+                continue
+            _,overlap,_,_=aisle.path_stats(path,memory)
+            if overlap>.3*length:
+                continue
+            extra=max(0.,length+home(q[:2])-home(a[:2]))
+            for delta in (math.copysign(math.pi/2,turn),math.copysign(2.15,turn),
+                          -math.copysign(math.pi/2,turn)):
+                eta=1.5+length/speed+(abs(angle)+abs(delta))/rate
+                if eta>left or (eta+home(q[:2])/speed>left and home(q[:2])>home(a[:2])):
+                    continue
+                cost=eta+(1.6*overlap+min(1.,25./left)*extra)/speed
+                options.append((path,delta,cost,length))
+    if not options:
+        return sweep
+    routes=[path+[(*path[-1][:2],wrap(path[-1][2]+delta))] for path,delta,_,_ in options]
+    counts=list(route_gains(e,a,[sweep[0]]+routes))
+    def weight(g):
+        n,floor,low,weak=g
+        return n+2*floor+3*low+weak
+    # A sweep before continuing along the incoming heading incurs two
+    # rotations. Discount the second one as a possible change of plan.
+    reference=weight(counts[0])/(1.5+1.5*abs(turn)/rate)
+    ranked=[]
+    for (path,delta,cost,length),g in zip(options,counts[1:]):
+        score=weight(g)/cost
+        if useful(g) and score>=reference*.65:
+            ranked.append((score,path,delta,length,g))
+    e.selection_stats['pivot_candidates']=len(ranked)
+    for score,path,delta,length,g in sorted(ranked,key=lambda r:-r[0])[:18]:
+        preview=dict(delta_rad=delta,estimated_targets=g[0],score=score,
+                     stationary_rate=reference,original_turn_rad=turn)
+        info=dict(reason='clear',search_space='forward_corridor',length_m=length,
+                  travel_yaw=path[-1][2],adaptive=True,local_bypass=True,pivot_preview=preview)
+        if not costly_departure(e,path,info) and pivot_preview(e,path,delta):
+            e.selection_stats['status']='SELECTED_PIVOT_APPROACH'
+            return path,float(g[0]),info
+    return sweep
+
+
+def preview_still_useful(e,path,preview):
+    from .residual_views import route_gains, useful
+    delta=preview['delta_rad']
+    if (not e.boundary_trusted or e.now<getattr(e,'_moving_until',-math.inf)
+            or not pivot_preview(e,path,delta)):
+        return False
+    q=path[-1]
+    trial=path+[(*q[:2],wrap(q[2]+delta))]
+    return useful(next(route_gains(e,tuple(e.pose),[trial])))
+
+
 def choose_verified(e, ranked, checks):
     """Prefer a smooth, useful exit over a dead end. Commit only the first leg."""
     from .closing_views import arc_available

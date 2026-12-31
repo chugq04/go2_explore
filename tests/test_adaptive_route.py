@@ -47,6 +47,38 @@ class ObservationExitTests(unittest.TestCase):
         clear=ndi.distance_transform_edt(~e.grid['obstacle'])*e.map.resolution
         return e,clear
 
+    def test_pivot_preview_never_commits_future_rotation(self):
+        e,clear=self.scene(-2.81)
+        a=tuple(e.pose)
+        sweep=([a,(*a[:2],wrap(a[2]-2.96))],80.,
+               dict(residual_view={'trigger':'no_fresh_leg'}))
+        path,gain,info=route.move_pivot(e,clear,sweep)
+        self.assertTrue(info['pivot_preview'])
+        self.assertTrue(forward(path))
+        self.assertGreater(math.dist(path[-1][:2],a[:2]),1.)
+        self.assertGreater(gain,0)
+        self.assertTrue(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertAlmostEqual(e.goal[2],info['travel_yaw'])
+        self.assertFalse(e.camera_coverage.records)
+        self.assertIsNone(e.active_result)
+        self.assertIs(route.move_pivot(e,clear,sweep),sweep)
+
+    def test_pivot_preview_must_revalidate_and_preserve_observation_fallback(self):
+        e,clear=self.scene()
+        a=tuple(e.pose)
+        sweep=([a,(*a[:2],wrap(a[2]+2.96))],80.,
+               dict(residual_view={'trigger':'no_fresh_leg'}))
+        path,gain,info=route.move_pivot(e,clear,sweep)
+        with patch.object(route,'pivot_preview',return_value=False):
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+            self.assertEqual(e.selection_stats['status'],'PIVOT_APPROACH_STALE')
+        self.assertIsNone(e.goal)
+        e.camera_objective.targets.fill(False)
+        self.assertFalse(route.preview_still_useful(e,path,info['pivot_preview']))
+        e.grid['supported'].fill(False)
+        self.assertIs(route.move_pivot(e,clear,sweep),sweep)
+        self.assertFalse(e.camera_coverage.records)
+
     def test_moving_view_needs_translation_gain_and_fresh_evidence(self):
         from exploration.local_route import reserve
         for yaw in (.47,-2.81):
