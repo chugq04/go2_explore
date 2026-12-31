@@ -557,6 +557,7 @@ class Explorer:
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
             short_bend=result.get('selection',{}).get('short_bend'),
+            lateral_exits=result.get('selection',{}).get('lateral_exits'),
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
             observation_exits=result.get('selection',{}).get('observation_exits'),
             pivot_candidates=result.get('selection',{}).get('pivot_candidates'),
@@ -1472,6 +1473,9 @@ class Explorer:
                             rejection=getattr(self,'last_control_rejection',None))
                     self._rejected_exits=self._rejected_exits[-24:]
                 self._clear_active_path()
+            if self.follower.reason=='arrived' and self.last_plan_info.get('lateral'):
+                from .lateral import handoff
+                handoff(self)
             if self.follower.reason=='arrived' and self._prefetched_result is not None:
                 self._consume_prefetch()
             pending=self._selector is not None and self._selector.pending

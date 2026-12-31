@@ -56,6 +56,66 @@ class Observation(unittest.TestCase):
             self.assertFalse(lateral.safe(e,e.pose,d),kind)
             self.assertTrue(lateral.safe(e,e.pose,-d) or kind=='support')
 
+    def prepare_exit(self,sign=1):
+        e=room(.43*sign)
+        p=lateral.offset(e.pose,-sign*.68)
+        e.map.hits[tuple(e.map.world_to_grid([*p[:2],.3]))]=1
+        e.grid=e.map.query_2d()
+        path,_,info=lateral.offer(e,None)
+        self.assertTrue(e._apply_selection_result(dict(result(e,path),info=info)))
+        side=info['lateral']
+        self.assertEqual(np.sign(side['distance_m']),sign)
+        self.assertGreaterEqual(side['exit_preview']['motion_targets'],8)
+        e.now+=.9
+        self.assertEqual(lateral.command(e),(0.,sign*.15,0.))
+        e.now+=abs(side['distance_m'])/.15
+        e.pose=np.array(path[-1])+np.array([.01,-.01,.01])
+        self.assertEqual(lateral.command(e),lateral.ZERO)
+        self.assertEqual(side['result'],'reached')
+        self.assertFalse(lateral.handoff(e))
+        e.now+=.9
+        self.assertEqual(lateral.command(e),lateral.ZERO)
+        self.assertEqual(e.follower.reason,'arrived')
+        return e,side
+
+    def test_exit_rebuilds_from_settled_pose_both_signs(self):
+        for sign in (-1,1):
+            e,side=self.prepare_exit(sign)
+            self.assertTrue(lateral.handoff(e),side)
+            self.assertEqual(e.follower.path[0],tuple(e.pose))
+            self.assertEqual(e.last_plan_info['search_space'],'forward_corridor')
+            self.assertEqual(side['exit_status'],'SELECTED_LATERAL_EXIT')
+            self.assertTrue(e.last_plan_info['observation_exit']['from_preview'])
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_stale_or_blocked_exit_cannot_release_motion(self):
+        for kind in ('stale','moving','obstacle','observed','manual'):
+            e,side=self.prepare_exit()
+            preview=side['exit_preview']
+            q=lateral.exit_path(tuple(e.pose),preview['turn_rad'],preview['length_m'])[-1]
+            if kind=='stale':
+                e.now+=.8
+            elif kind=='moving':
+                e._moving_until=e.now+1.
+            elif kind=='obstacle':
+                e.map.hits[tuple(e.map.world_to_grid([*q[:2],.28]))]=1
+                e.grid=e.map.query_2d()
+            elif kind=='manual':
+                e.manual=True
+            else:
+                e.camera_objective.targets.fill(False)
+            self.assertFalse(lateral.handoff(e),kind)
+            self.assertEqual(e.follower.reason,'arrived')
+            self.assertIs(e.last_plan_info['lateral'],side)
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_no_verified_exit_preserves_original_choice(self):
+        e=room()
+        with patch('exploration.local_route.reserve',return_value=False):
+            self.assertIsNone(lateral.offer(e,None))
+        self.assertGreater(e.selection_stats['lateral_exits'],0)
+        self.assertFalse(e.camera_coverage.records)
+
     def test_profile_gates(self):
         e=room()
         for field,value in [('async_selection',False),('local_navigation',False),

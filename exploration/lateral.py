@@ -7,7 +7,7 @@ from pathlib import Path
 import numpy as np
 from . import aisle
 from .home_field import pivot_safe
-from .residual_views import gains
+from .residual_views import gains, route_gains, useful
 from .search import wrap
 
 PROFILE = '7fa60c84e3f6d672b6a887ece1ebb0764e4f766e0f4b2f1647d9e5a5a52634d3'
@@ -81,29 +81,108 @@ def eligible(e):
             and e.now>=getattr(e,'_moving_until',-math.inf))
 
 
+LENGTHS = (2.2,1.5,1.)
+TURNS = tuple(math.radians(deg) for deg in range(-90,91,15))
+
+
+def exit_path(b,turn,length):
+    yaw=wrap(b[2]+turn)
+    q=(b[0]+length*math.cos(yaw),b[1]+length*math.sin(yaw),yaw)
+    return [b,(*b[:2],yaw),q] if turn else [b,q]
+
+
+def exit_clear(e,path):
+    from .adaptive_route import reserve
+    from .local_route import reserve as local_reserve
+    from .mission_progress import corridor_retrace
+    return (not corridor_retrace(e,path) and local_reserve(e,path) and reserve(e,path))
+
+
+def weight(counts):
+    n,floor,low,weak=counts
+    return n+2*floor+3*low+weak
+
+
 def offer(e,proposal):
-    """Use parallax before a large turn or a probe, never interrupt a portal."""
+    """Compare side + pivot + departure with the original forward route.
+
+    Only the lateral segment goes to the side controller. The exit is a
+    relative preview, never a queued command or evidence of observed space.
+    """
+    from .glide import bypass_reserve
     if not eligible(e):
         return proposal
     a=tuple(e.pose)
     if proposal:
         info=proposal[2]
         if (info.get('search_space')!='forward_corridor' or not info.get('adaptive')
-                or info.get('closing_view') or abs(wrap(proposal[0][-1][2]-a[2]))<1.1):
+                or info.get('closing_view') or info.get('portal')
+                or abs(wrap(proposal[0][-1][2]-a[2]))<1.1):
             return proposal
     memory=aisle.trail(e)
     choices=[d for d in (.56,-.56,.40,-.40) if memory.query(offset(a,d)[:2])[0]>.30]
+    sides=[(d,g) for d,g in zip(choices,gains(e,a,[offset(a,d) for d in choices])) if g[0]>=8]
+    e.selection_stats['lateral_ranked']=len(sides)
+    if not sides:
+        return proposal
+    left=aisle.budget_left(e)
+    rate=e.cfg['yaw_speed_rps']
+    speed=min(.24,e.cfg['speed_mps'])
+    field=getattr(e,'_home_field',None)
+    home=field.estimate if field else lambda xy:math.dist(xy,e.start[:2])
+    origin=home(a[:2])
+    task=e.task()
+    candidates=[]
+    for d,side in sides:
+        if not safe(e,a,d):
+            continue
+        b=offset(a,d)
+        for turn in TURNS:
+            for length in LENGTHS:
+                path=exit_path(b,turn,length)
+                q=path[-1]
+                cell=e.map.world_to_grid(q[:2])
+                if (not e.map._valid(cell) or not task[tuple(cell)]
+                        or not e.grid['supported'][tuple(cell)] or memory.query(q[:2])[0]<.48
+                        or any(e.now-t<15. and math.dist(q[:2],(x,y))<.45 for x,y,_,t in e.failed)
+                        or not aisle.open_leg(e,path) or not bypass_reserve(e,*path[-2:])):
+                    continue
+                _,overlap,_,_=aisle.path_stats([a]+path,memory)
+                eta=2*SETTLE+abs(d)/SPEED+1.5+abs(turn)/rate+length/speed
+                remaining=home(q[:2])
+                if (overlap>.35*length or eta>left
+                        or (remaining>origin and eta+remaining/speed>left)):
+                    continue
+                cost=eta+1.6*overlap/speed+max(0.,abs(d)+length+remaining-origin)/speed*min(1.,25./left)
+                candidates.append((d,side,turn,length,path,cost))
+    e.selection_stats['lateral_exits']=len(candidates)
+    if not candidates:
+        return proposal
+    routes=[[a]+row[4] for row in candidates]
+    counts=list(route_gains(e,a,routes+[p[:-1] for p in routes]+([proposal[0]] if proposal else [])))
+    reference=0.
+    if proposal:
+        length,repeat,angle,_=aisle.path_stats(proposal[0],memory)
+        reference=weight(counts[-1])/(1.5+(length+1.6*repeat)/speed+angle/rate)
     ranked=[]
-    for d,counts in zip(choices,gains(e,a,[offset(a,d) for d in choices])):
-        n,floor,low,weak=counts
-        if n>=8:
-            ranked.append(((n+floor+2*low+weak)/(2*SETTLE+abs(d)/SPEED),d,counts))
-    e.selection_stats['lateral_ranked']=len(ranked)
-    for score,d,counts in sorted(ranked,reverse=True):
-        if safe(e,a,d):
-            e.selection_stats.update(status='SELECTED_LATERAL_OBSERVATION')
-            return [a,offset(a,d)],float(counts[0]),dict(search_space='lateral_observation',
-                reason='clear',lateral=dict(distance_m=d,additional_targets=counts[0],score=score))
+    for i,(d,side,turn,length,path,cost) in enumerate(candidates):
+        full=counts[i]
+        moving=full[0]-counts[len(candidates)+i][0]
+        if moving<8 or not useful(full):
+            continue
+        score=weight(full)/cost/(1.+(turn/(math.pi/2))**2)
+        if score>=reference:
+            ranked.append((score,i,moving))
+    for score,i,moving in sorted(ranked,reverse=True)[:16]:
+        d,side,turn,length,path,_=candidates[i]
+        if not exit_clear(e,path):
+            continue
+        e.selection_stats.update(status='SELECTED_LATERAL_OBSERVATION')
+        preview=dict(turn_rad=turn,length_m=length,motion_targets=moving,
+                     joint_targets=counts[i][0],direct_rate=reference)
+        return [a,path[0]],float(side[0]),dict(search_space='lateral_observation',
+            reason='clear',lateral=dict(distance_m=d,additional_targets=side[0],
+                                        score=score,exit_preview=preview))
     return proposal
 
 
@@ -116,7 +195,47 @@ def recheck(e,info):
     b=offset(a,d)
     if aisle.trail(e).query(b[:2])[0]<=.30 or next(gains(e,a,[b]))[0]<8:
         return None
+    preview=info.get('exit_preview',{})
+    turn,length=preview.get('turn_rad'),preview.get('length_m')
+    if turn not in TURNS or length not in LENGTHS:
+        return None
+    path=exit_path(b,turn,length)
+    if not exit_clear(e,path):
+        return None
+    full,prefix=route_gains(e,a,[[a]+path,[a]+path[:-1]])
+    if not useful(full) or full[0]-prefix[0]<8:
+        return None
     return [a,b]
+
+
+def handoff(e):
+    """Rebuild once after physical settling. Use the normal live acceptance
+    chain (incl. traffic, camera freshness, return sweep and first command).
+    If anything changed, start normal selection from the measured posture.
+    """
+    info=e.last_plan_info['lateral']
+    if (e.goal is None or e.follower.reason!='arrived' or info.get('result')!='reached'
+            or e.now-info['end_s']<SETTLE or 'exit_status' in info
+            or e.manual or e.fault or e.navigation_hold):
+        return False
+    preview=info.get('exit_preview',{})
+    turn,length=preview.get('turn_rad'),preview.get('length_m')
+    if (turn not in TURNS or length not in LENGTHS or e.now-info['end_s']>SETTLE+.5
+            or e.now<getattr(e,'_moving_until',-math.inf) or not e.boundary_trusted
+            or math.dist(e.pose[:2],e.goal[:2])>.10 or abs(wrap(e.pose[2]-e.goal[2]))>.10):
+        info['exit_status']='EXPIRED_OR_BLOCKED'
+        return False
+    path=exit_path(tuple(e.pose),turn,length)
+    meta=dict(reason='clear',search_space='forward_corridor',length_m=length,
+              travel_yaw=path[-1][2],adaptive=True,local_bypass=True,
+              observation_exit=dict(after_side=True,turn_rad=turn,from_preview=True))
+    result=dict(epoch=e._route_epoch,mode='lateral_exit',path=path,goal=path[-1],
+                pose=path[0],selection=dict(status='SELECTED_LATERAL_EXIT'),
+                cursor=e._candidate_cursor,patrol_cursor=e._patrol_cursor,wall_s=0.,
+                map_revision=e.map.revision,gain=preview['motion_targets'],info=meta)
+    accepted=e._apply_selection_result(result)
+    info.update(exit_status=e.selection_stats['status'],exit_checked_s=e.now)
+    return accepted
 
 
 def command(e):
