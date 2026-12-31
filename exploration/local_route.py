@@ -396,6 +396,57 @@ def reserve(e,path):
     return all(e.valid(a,b) for a,b in zip(back,back[1:]))
 
 
+def home_link_valid(e,goal,path):
+    """Check the predicted endpoint and the entire connection on this map."""
+    return bool(path and np.allclose(goal,path[0],rtol=0.,atol=1.e-8)
+                and math.dist(path[-1][:2],e.start[:2])<=.12+1.e-9
+                and e.valid(goal,goal)
+                and all((b[0]-a[0])*math.cos(b[2])+(b[1]-a[1])*math.sin(b[2])>=-1.e-8
+                        and e.valid(a,b) for a,b in zip(path,path[1:])))
+
+
+def home_link_budget(e,goal):
+    if not e.cfg.get('return_home') or not e.boundary_trusted:
+        return None
+    distance=math.dist(goal[:2],e.start[:2])
+    field=getattr(e,'_home_field',None)
+    remaining=field.estimate(goal[:2]) if field else distance
+    reserve_s=remaining/min(.24,e.cfg['speed_mps'])+math.pi/e.cfg['yaw_speed_rps']
+    if distance<=2*e.map.radius or aisle.budget_left(e)>max(22.,reserve_s):
+        return None
+    return reserve_s
+
+
+def late_home_link(e,goal,info):
+    """Late fallback observations must retain a full forward route home.
+
+    Run only in selection. The live controller rechecks the returned edges
+    before accepting the observation. Return itself always plans afresh.
+    """
+    from copy import copy
+    from .return_route import plan_return
+    reserve_s=home_link_budget(e,goal)
+    if reserve_s is None:
+        return True
+    # Bound cumulative search time across candidates within one snapshot.
+    stats=e.selection_stats
+    budget=1.1-stats.get('home_link_wall_s',0.)
+    if budget<=0.:
+        stats['home_link_rejections']=stats.get('home_link_rejections',0)+1
+        return False
+    trial=copy(e)
+    trial._physical_pose=getattr(e,'_physical_pose',e.pose).copy()
+    trial.pose=np.asarray(goal,float).copy()
+    began=time.perf_counter()
+    path,meta=plan_return(trial,max_wall_s=budget)
+    stats['home_link_wall_s']=stats.get('home_link_wall_s',0.)+time.perf_counter()-began
+    if not home_link_valid(e,goal,path):
+        stats['home_link_rejections']=stats.get('home_link_rejections',0)+1
+        return False
+    info['home_link']=dict(method=meta['method'],path=path,estimated_s=reserve_s)
+    return True
+
+
 def reserved_approach(e,path,info):
     """Apply the local route contract to exploration fallback motion.
 
@@ -428,6 +479,8 @@ def reserved_approach(e,path,info):
     if not reserve(e,joined):
         stats=e.selection_stats
         stats['reserve_rejections']=stats.get('reserve_rejections',0)+1
+        return []
+    if not late_home_link(e,joined[-1],info):
         return []
     info.update(fallback_reserve=True,joined_steps=len(path)-len(joined))
     return joined

@@ -71,6 +71,63 @@ class CorridorGuard(unittest.TestCase):
 
 
 class FallbackTests(unittest.TestCase):
+    def test_prefetch_cannot_outlive_its_return_budget(self):
+        e=sample()
+        e._clear_active_path()
+        e.start=np.array([-2.5,0.,0.])
+        info=dict(search_space='verified_probe',probe_action='forward')
+        path=reserved_approach(e,[(0.,0.,0.),(.3,0.,0.)],info)
+        self.assertNotIn('home_link',info)
+        e.now=230.
+        self.assertFalse(e._apply_selection_result(dict(result(e,path,'prefetch'),info=info)))
+        self.assertEqual(e.selection_stats['status'],'RECHECK_HOME_LINK_AT_ARRIVAL')
+        self.assertIsNone(e.goal)
+
+    def test_late_fallback_retains_full_home_link_and_rechecks_live_occupancy(self):
+        e=sample()
+        e._clear_active_path()
+        e.start=np.array([-2.5,0.,0.])
+        e.now=232.
+        worker=snapshot(e)
+        info=dict(search_space='verified_probe',probe_action='forward')
+        path=reserved_approach(worker,[(0.,0.,0.),(.30,0.,0.)],info)
+        self.assertTrue(path)
+        self.assertEqual(info['home_link']['method'],'direct_forward')
+        np.testing.assert_allclose(worker.pose,e.pose)
+        np.testing.assert_allclose(info['home_link']['path'][-1][:2],e.start[:2])
+        # The observation and local turnaround remain clear, but a distant
+        # point on the return connection has become occupied.
+        e.map.hits[tuple(e.map.world_to_grid([-1.6,0.,.25]))]=1
+        e.grid=e.map.query_2d()
+        self.assertTrue(reserve(e,path))
+        self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(e.selection_stats['status'],'HOME_LINK_LOST')
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_future_pose_is_never_used_as_known_volume_or_as_home_evidence(self):
+        from exploration.local_route import late_home_link
+        e=sample()
+        e.now=230.
+        worker=snapshot(e,np.array([1.,0.,0.]))
+        worker.selection_stats={}
+        goal=(2.,0.,0.)
+        def no_path(trial,max_wall_s):
+            np.testing.assert_allclose(trial.pose,goal)
+            np.testing.assert_allclose(trial._physical_pose,e.pose)
+            self.assertLessEqual(max_wall_s,1.1)
+            return [],dict(reason='search_budget')
+        with patch('exploration.return_route.plan_return',side_effect=no_path) as planned:
+            self.assertFalse(late_home_link(worker,goal,{}))
+            worker.selection_stats['home_link_wall_s']=1.1
+            self.assertFalse(late_home_link(worker,goal,{}))
+            worker.now=40.
+            self.assertTrue(late_home_link(worker,goal,{}))
+            planned.assert_called_once()
+        self.assertEqual(worker.selection_stats['home_link_rejections'],2)
+        np.testing.assert_allclose(worker.pose,[1.,0.,0.])
+        self.assertFalse(e.camera_coverage.records)
+
     def test_late_detour_filtered_in_worker_without_banning_homeward_view(self):
         e=sample()
         e.now=e.cfg['exploration_time_limit_s']-10.

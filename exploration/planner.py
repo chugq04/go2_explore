@@ -562,6 +562,7 @@ class Explorer:
             pivot_candidates=result.get('selection',{}).get('pivot_candidates'),
             reserve_rejections=result.get('selection',{}).get('reserve_rejections',0),
             home_detours_filtered=result.get('selection',{}).get('home_detours_filtered',0),
+            home_link_rejections=result.get('selection',{}).get('home_link_rejections',0),
             finishing_retraces=result.get('selection',{}).get('finishing_retraces',0),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
@@ -696,6 +697,19 @@ class Explorer:
                     (len(path)<3 or tuple(path[2])!=tuple(refuge) or not pivot_safe(self,refuge)))):
                 self.selection_stats['status']='LOCAL_RESERVE_LOST'
                 return False
+            link=result['info'].get('home_link')
+            if link is None and result['info'].get('fallback_reserve'):
+                from .local_route import home_link_budget
+                if home_link_budget(self,path[-1]) is not None:
+                    self.selection_stats['status']='RECHECK_HOME_LINK_AT_ARRIVAL'
+                    return False
+            if link is not None:
+                from .local_route import home_link_valid
+                if not home_link_valid(self,path[-1],link['path']):
+                    self.selection_stats['status']='HOME_LINK_LOST'
+                    self.failed.append((*path[-1],self.now))
+                    self.failed=self.failed[-48:]
+                    return False
         if result['info'].get('adaptive'):
             from .adaptive_route import reserve
             if result['info'].get('observation_exit'):
@@ -1253,7 +1267,8 @@ class Explorer:
             # A budget limit or common start problem is not evidence that a
             # particular (x,y,yaw) target is bad. Do not blacklist it here.
         stats['searched_all']=(checked==count and stats['search_budget']==0
-                               and not stats.get('reserve_rejections') and not stats.get('home_detours_filtered'))
+                               and not stats.get('reserve_rejections') and not stats.get('home_detours_filtered')
+                               and not stats.get('home_link_rejections'))
         stats['status']='SAMPLED_EXHAUSTED' if stats['searched_all'] else 'SEARCH_INCOMPLETE'
         if count:self._candidate_cursor=(offset+checked)%count
         if self.cfg.get('prefer_quick_useful_probe',False):
