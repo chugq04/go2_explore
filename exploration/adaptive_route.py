@@ -57,6 +57,110 @@ def reserve(e,path):
     return e.valid((*b[:2],yaw),(*a[:2],yaw))
 
 
+def observation_exit(e, clear, sweep):
+    """Compare a stationary view with observing during a turn AND an exit.
+
+    The normal corridor generator can miss usable short links at a shoulder.
+    Require new views on the translating part itself. A useful turn followed
+    by a pointless translation must not earn a moving observation.
+    """
+    from .local_route import reserve as local_reserve
+    from .mission_progress import corridor_retrace
+    from .residual_views import route_gains, useful, costly_departure
+    left=aisle.budget_left(e)
+    if (not e.cfg.get('local_navigation') or not e.boundary_trusted or left<12.
+            or e.now<getattr(e,'_moving_until',-math.inf)
+            or (sweep and sweep[2].get('residual_view',{}).get('trigger')!='no_fresh_leg')):
+        return sweep
+    a=tuple(e.pose)
+    previous=e.last_plan_info.get('lateral',{})
+    after_side=previous.get('result')=='reached'
+    if not after_side and (not sweep or abs(wrap(sweep[0][-1][2]-a[2]))<1.1):
+        return sweep
+    rate=e.cfg['yaw_speed_rps']
+    speed=min(.24,e.cfg['speed_mps'])
+    trail=aisle.trail(e)
+    field=getattr(e,'_home_field',None)
+    remaining=field.estimate if field else lambda q:math.dist(q,e.start[:2])
+    home=remaining(a[:2])
+    choices=[]
+    task=e.task()
+    for deg in range(-130,131,10):
+        angle=math.radians(deg)
+        yaw=wrap(a[2]+angle)
+        pivot=(*a[:2],yaw)
+        u=np.array([math.cos(yaw),math.sin(yaw)])
+        for length in (2.4,1.65,1.1):
+            eta=1.5+abs(angle)/rate+length/speed
+            if eta>left:
+                continue
+            xy=np.asarray(a[:2])+length*u
+            cell=e.map.world_to_grid(xy)
+            if (not e.map._valid(cell) or not task[tuple(cell)]
+                    or clear[tuple(cell)]<e.map.radius+.08
+                    or not e.grid['supported'][tuple(cell)] or trail.query(xy)[0]<.48
+                    or any(e.now-t<15. and math.dist(xy,(x,y))<.45 for x,y,_,t in e.failed)):
+                continue
+            q=(*xy,yaw)
+            path=[a,pivot,q] if deg else [a,q]
+            if (corridor_retrace(e,path) or not aisle.open_leg(e,path)
+                    or not bypass_reserve(e,pivot,q)):
+                continue
+            _,overlap,_,_=aisle.path_stats(path,trail)
+            extra=max(0.,length+remaining(xy)-home)
+            if overlap>.35*length or (left<eta+remaining(xy)/speed and remaining(xy)>home):
+                continue
+            cost=eta+1.6*overlap/speed+extra/speed*min(1.,25./left)
+            choices.append((path,cost,eta,length,angle))
+    if not choices:
+        return sweep
+    routes=[path for path,*_ in choices]
+    turns=[path[:-1] for path in routes]
+    counts=list(route_gains(e,a,routes+turns+([sweep[0]] if sweep else [])))
+    def weight(g):
+        n,floor,low,weak=g
+        return n+2*floor+3*low+weak
+    reference=0.
+    if sweep:
+        # A stationary scan still has to leave the same footprint afterwards.
+        reference=weight(counts[-1])/(sweep[2]['residual_view']['estimated_s']+e.map.radius/speed)
+    ranked=[]
+    for i,(path,cost,eta,length,angle) in enumerate(choices):
+        full=counts[i]
+        extra=full[0]-counts[i+len(choices)][0]
+        if extra<8 or not useful(full):
+            continue
+        # Prefer parallax and a smaller turn when most of the score can be
+        # obtained without moving. Each target remains a single prediction.
+        score=weight(full)/cost*(1.+extra/full[0])/(1.+(angle/(math.pi/2))**2*.35)
+        if score<.65*reference:
+            continue
+        ranked.append((score,i,extra))
+    e.selection_stats['observation_exits']=len(ranked)
+    for score,i,extra in sorted(ranked,reverse=True)[:12]:
+        path,cost,eta,length,angle=choices[i]
+        info=dict(reason='clear',search_space='forward_corridor',length_m=length,
+                  travel_yaw=path[-1][2],adaptive=True,local_bypass=True,
+                  observation_exit=dict(after_side=after_side,turn_rad=angle,
+                      motion_targets=extra,targets=counts[i][0],estimated_s=eta,
+                      rate=score,stationary_rate=reference))
+        if (not costly_departure(e,path,info) and local_reserve(e,path)
+                and reserve(e,path)):
+            e.selection_stats['status']='SELECTED_OBSERVATION_EXIT'
+            return path,float(counts[i][0]),info
+    return sweep
+
+
+def exit_still_useful(e,path):
+    """The latest camera measurements may have resolved a planned view."""
+    from .residual_views import route_gains, useful
+    if (not e.boundary_trusted or e.now<getattr(e,'_moving_until',-math.inf)
+            or len(path)<2 or math.dist(path[-2][:2],path[-1][:2])<.45):
+        return False
+    full,turn=route_gains(e,tuple(e.pose),[path,path[:-1]])
+    return useful(full) and full[0]-turn[0]>=8
+
+
 def choose_verified(e, ranked, checks):
     """Prefer a smooth, useful exit over a dead end. Commit only the first leg."""
     from .closing_views import arc_available

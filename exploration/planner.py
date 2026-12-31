@@ -556,6 +556,7 @@ class Explorer:
             refine_candidates=result.get('selection',{}).get('refine_candidates'),
             refine_selected=result.get('selection',{}).get('refine_selected'),
             lateral_ranked=result.get('selection',{}).get('lateral_ranked'),
+            observation_exits=result.get('selection',{}).get('observation_exits'),
             finishing_retraces=result.get('selection',{}).get('finishing_retraces',0),
             residual_trigger=(info.get('residual_view') or {}).get('trigger'),
             row_check=result.get('selection',{}).get('row_check'),
@@ -692,6 +693,11 @@ class Explorer:
                 return False
         if result['info'].get('adaptive'):
             from .adaptive_route import reserve
+            if result['info'].get('observation_exit'):
+                from .adaptive_route import exit_still_useful
+                if not exit_still_useful(self,path):
+                    self.selection_stats['status']='OBSERVATION_EXIT_STALE'
+                    return False
             if result['info'].get('closing_view',{}).get('arrival_pivot_checked'):
                 from .closing_views import pivot_margin
                 if not pivot_margin(self,*path[-2:]):
@@ -1006,6 +1012,9 @@ class Explorer:
                 if proposal is None and self.boundary_trusted:
                     from .residual_views import face_home,offer
                     proposal=face_home(self) or offer(self,'no_fresh_leg')
+                    if self.cfg.get('local_navigation'):
+                        from .adaptive_route import observation_exit
+                        proposal=observation_exit(self,clear,proposal)
             if proposal is None and aisle.enabled(self) and self.cfg.get('camera_route')!='adaptive':
                 proposal=aisle.paired_view(self,clear) or aisle.inspect_home(self)
                 if proposal is None and self.cfg.get('camera_route')=='glide':
