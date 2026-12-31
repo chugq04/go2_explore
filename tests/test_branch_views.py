@@ -111,3 +111,42 @@ class BranchTests(unittest.TestCase):
         with patch.object(e,'valid',return_value=False), \
              patch.object(branch,'route_gains',side_effect=AssertionError):
             self.assertIs(branch.compare(e,p),p)
+
+    def test_charge_only_excess_alignment_yaw_in_both_directions(self):
+        for yaw,sign in ((-2.9,-1),(2.9,1)):
+            e,p=setup(yaw)
+            e.cfg['local_navigation']=True
+            path=p[0]
+            view=(0.,0.,branch.wrap(yaw+sign*2.96))
+            self.assertAlmostEqual(branch.rejoin_delay(e,path,view,2.),2.96/e.cfg['yaw_speed_rps'])
+            path[0]=(0.,0.,branch.wrap(yaw+sign*.5))
+            self.assertAlmostEqual(branch.rejoin_delay(e,path,view,2.),2.46/e.cfg['yaw_speed_rps'])
+            closer=(0.,0.,branch.wrap(yaw+sign*.2))
+            self.assertEqual(branch.rejoin_delay(e,path,closer,2.),0.)
+
+    def test_do_not_charge_unavailable_or_unaffordable_rejoin(self):
+        e,p=setup()
+        view=(0.,0.,2.96)
+        e.cfg['local_navigation']=False
+        self.assertEqual(branch.rejoin_delay(e,p[0],view,2.),0.)
+        e.cfg['local_navigation']=True
+        with patch.object(e,'valid',return_value=False):
+            self.assertEqual(branch.rejoin_delay(e,p[0],view,2.),0.)
+        e.now=e.cfg['exploration_time_limit_s']-20.
+        self.assertEqual(branch.rejoin_delay(e,p[0],view,2.),0.)
+
+    def test_choose_moving_observation_instead_of_sweep_then_reverse_turn(self):
+        e,p=setup()
+        narrow(e)
+        e.cfg['local_navigation']=True
+        e.now=e.cfg['exploration_time_limit_s']-60.
+        a=p[0][0]
+        local=([a,(*a[:2],2.96)],250.,dict(residual_view={'trigger':'costly_branch'}))
+        with patch.object(branch,'offer',return_value=local), \
+             patch.object(branch,'route_gains',return_value=[(250,80,0,0),(490,70,0,0),(450,38,0,0)]):
+            self.assertIs(branch.compare(e,p),p)
+        decision=p[2]['branch_comparison']
+        self.assertGreater(decision['unadjusted_local_rate'],decision['excursion_rate'])
+        self.assertLess(decision['local_rate'],decision['excursion_rate'])
+        self.assertIsNone(e.goal)
+        self.assertFalse(e.camera_coverage.records)

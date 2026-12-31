@@ -8,6 +8,31 @@ from .residual_views import offer, route_gains
 from .search import wrap
 
 
+def rejoin_delay(e, path, view, home_m):
+    """Extra alignment time if a stationary observation precedes this leg.
+
+    Only charge the extra yaw relative to taking the leg directly. A scan
+    toward the travel heading can be part of the turn. Close to timeout the
+    observation may be the last action, so do not assume a further excursion.
+    This is a comparison on the snapshot, never an instruction to turn back.
+    """
+    if not e.cfg.get('local_navigation'):
+        return 0.
+    a,b=path[0],path[-1]
+    direct=abs(wrap(b[2]-a[2]))
+    after=abs(wrap(b[2]-view[2]))
+    if after<=direct or direct>math.pi/2:
+        return 0.
+    speed=min(.24,e.cfg['speed_mps'])
+    rate=e.cfg['yaw_speed_rps']
+    travel=(math.dist(a[:2],b[:2])+home_m)/speed
+    if travel+(direct+math.pi)/rate+2.>aisle.budget_left(e):
+        return 0.
+    if not e.valid(view,(*a[:2],b[2])):
+        return 0.
+    return (after-direct)/rate
+
+
 def passage_cut(e, a, b):
     """Does the measured centre-space connection depend on this passage?
 
@@ -82,21 +107,29 @@ def compare(e, proposal):
             alternatives.append([*path,mid,other,back])
     if not alternatives:
         return proposal
+    previous=e.selection_stats.get('status','SELECTED_ADAPTIVE_ROUTE')
     local=offer(e,'costly_branch')
     if local is None:
         return proposal
     routes=[local[0],*alternatives]
     rates=[]
     memory=aisle.trail(e)
+    delay=rejoin_delay(e,path,local[0][-1],info['estimated_home_m'])
     for candidate,counts in zip(routes,route_gains(e,a,routes)):
         n,floor,low,weak=counts
         d,_,turn,_=aisle.path_stats(candidate,memory)
         seconds=2.+d/min(.30,e.cfg['speed_mps'])+turn/e.cfg['yaw_speed_rps']
+        if candidate is local[0]:
+            raw=(n+2*floor+2*low+weak)/seconds
+            seconds+=delay
         rates.append((n+2*floor+2*low+weak)/seconds)
     decision=dict(local_rate=rates[0],excursion_rate=max(rates[1:]),
+                  unadjusted_local_rate=raw,rejoin_delay_s=delay,
                   connectivity=kind,projected_extra_home_m=extra,proposed_length_m=length)
     if rates[0]>decision['excursion_rate']:
         local[2]['branch_comparison']=decision
         return local
     info['branch_comparison']=decision
+    # offer() provisionally marked the local view as selected.
+    e.selection_stats['status']=previous
     return proposal
