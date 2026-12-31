@@ -38,6 +38,68 @@ def choose(e):
     return route.propose(e,clear)
 
 
+class ObservationExitTests(unittest.TestCase):
+    def scene(self,yaw=.47):
+        e=fixture(yaw)
+        e.cfg['local_navigation']=True
+        e.start=np.array([-1.7,-.6,0.])
+        e.last_plan_info=dict(lateral=dict(result='reached'))
+        clear=ndi.distance_transform_edt(~e.grid['obstacle'])*e.map.resolution
+        return e,clear
+
+    def test_moving_view_needs_translation_gain_and_fresh_evidence(self):
+        from exploration.local_route import reserve
+        for yaw in (.47,-2.81):
+            e,clear=self.scene(yaw)
+            state=snapshot(e)
+            path,gain,info=route.observation_exit(state,clear,None)
+            self.assertTrue(forward(path))
+            self.assertTrue(reserve(e,path))
+            self.assertTrue(route.reserve(e,path))
+            self.assertGreaterEqual(info['observation_exit']['motion_targets'],8)
+            self.assertTrue(route.exit_still_useful(e,path))
+            e.camera_objective.targets.fill(False)
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+            self.assertEqual(e.selection_stats['status'],'OBSERVATION_EXIT_STALE')
+            self.assertIsNone(e.goal)
+            self.assertIsNone(e.active_result)
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_pivot_alone_does_not_qualify_a_walk(self):
+        e,clear=self.scene()
+        def counts(explorer,a,routes):
+            return [(80,20,0,2)]*len(routes)
+        with patch('exploration.residual_views.route_gains',side_effect=counts):
+            self.assertIsNone(route.observation_exit(e,clear,None))
+
+    def test_no_motion_without_a_reserved_stop_and_return(self):
+        e,clear=self.scene()
+        with patch('exploration.local_route.reserve',return_value=False) as verify:
+            self.assertIsNone(route.observation_exit(e,clear,None))
+            self.assertTrue(verify.called)
+        path,gain,info=route.observation_exit(e,clear,None)
+        with patch('exploration.local_route.reserve',return_value=False):
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertIsNone(e.goal)
+        self.assertEqual(e.selection_stats['status'],'LOCAL_RESERVE_LOST')
+
+    def test_unknown_roof_and_moving_obstacles_preserve_fallback(self):
+        e,clear=self.scene()
+        from exploration.residual_views import offer
+        sweep=offer(e,'no_fresh_leg')
+        self.assertIsNotNone(sweep)
+        e._moving_until=e.now+.8
+        self.assertIs(route.observation_exit(e,clear,sweep),sweep)
+        e._moving_until=e.now
+        e.grid['overhead'].fill(True)
+        self.assertIs(route.observation_exit(e,clear,sweep),sweep)
+        e.grid['overhead'].fill(False)
+        e.map.free.fill(0)
+        e.grid=e.map.query_2d()
+        self.assertIs(route.observation_exit(e,clear,sweep),sweep)
+        self.assertFalse(e.camera_coverage.records)
+
+
 class AdaptiveTests(unittest.TestCase):
     def test_finish_ranks_another_view_before_submitting_a_rejected_uturn(self):
         from exploration.mission_progress import corridor_retrace
