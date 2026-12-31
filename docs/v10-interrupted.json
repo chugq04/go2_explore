@@ -1,0 +1,60 @@
+[
+  {
+    "run": "20261231_145628_913512",
+    "commit": "ef5170d09c028f8774ea52e08093515fad1c3deb",
+    "retry": "20261231_145835_053673",
+    "state": "INTERRUPTED",
+    "process_exit": 143,
+    "display_log": "X connection to :100 broken (explicit kill or server shutdown).",
+    "cause_confirmed": false,
+    "physics_receipt": false,
+    "last_mission_sample_s": 46.198,
+    "options": {
+      "stride": 1,
+      "headless": false,
+      "unpaced": false,
+      "rviz": true,
+      "camera_panel": true
+    },
+    "matches_retry": [
+      "source_hashes",
+      "config",
+      "run_options"
+    ],
+    "sha256": {
+      "launch.json": "f2d1ecc43fd4061ce2af4731d579e78401ade203e11e3e7414d631f71c389ddd",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "e8c190bfaa4c8a05acd9a1f6970092162bd5dff2e27126e10bfc5dd48829f2ab",
+      "camera_checkpoint.npz": "03888a0f3b082c1d8816378c9360b3f2bed11d04e0d2677763c11e5ebc271ea9"
+    }
+  },
+  {
+    "run": "20261231_152304_182403",
+    "commit": "8ae14b447869e78f5c2362cc7aaa7db869d9e260",
+    "retry": "20261231_152906_399655",
+    "state": "INTERRUPTED",
+    "process_exit": 143,
+    "display_log": "XIO:  fatal IO error 22 (Invalid argument) on X server \":102\"",
+    "cause_confirmed": false,
+    "physics_receipt": false,
+    "last_mission_sample_s": 148.198,
+    "options": {
+      "stride": 1,
+      "headless": false,
+      "unpaced": false,
+      "rviz": true,
+      "camera_panel": true
+    },
+    "matches_retry": [
+      "source_hashes",
+      "config",
+      "run_options"
+    ],
+    "sha256": {
+      "launch.json": "ba0dc416006aeb7a6e8a2e44454201d785d61516b09e6e45095fd2723716fccb",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "b7993f5a93609b83ab6d050234cf9ab9f3b8ddc6d17cc7997f03a37236b18a91",
+      "camera_checkpoint.npz": "b3e9b62512a7a109aa5aedeeb7badba92722a7487ed060eeb5f19b6390bab499"
+    }
+  }
+]

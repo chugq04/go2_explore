@@ -18,9 +18,11 @@ bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation 
 OFFICE_DOMAIN_ID=209 bash tests/run_local_trial.sh office none 240 local 1 gui lateral
 ```
 
-[v0.9 实验记录](docs/ITERATIONS.md#v09-起步与侧向观察)保留不同控制提交的实测与失败情况。红圈标出每次探索中连续驻留最久的位置，黄色短线标出实际横移。图中每版各一次，不能合并为同版本复测。
+[v0.10 实验记录](docs/ITERATIONS.md#v010-补扫后的转向与回程)保留六场完整图形仿真和两次中断。研发标签 `go2-v0.10-rejoin` 的最新控制提交 `8ae14b4` 仍有折返，保护返航失败。复现标签 `go2-v0.10-office-trial` 对应 `87f8bb5`，一次办公室试验的最长驻留 23.9 s，左右各侧移一次，保护返航误差 0.125 m 并停稳。该次仍有 6.90 m 反向重走，未达到视觉全覆盖。不能把不同控制提交合并为同版本复测。
 
-![办公室图形闭环轨迹、驻留位置与相机地面缺口](docs/v09-latest.png)
+下图红圈标出每次探索中连续驻留最久的位置，黄色短线标出实际横移。另有[后三场轨迹](docs/v10-latest.png)、[探索期与全程驻留](docs/v10-dwell.png)及 [v0.9 实验记录](docs/ITERATIONS.md#v09-起步与侧向观察)。
+
+![前三场办公室图形闭环轨迹、驻留位置与相机地面缺口](docs/v10-early.png)
 
 ## 原办公室场景与手动建图
 

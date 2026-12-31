@@ -180,7 +180,7 @@ def summarize(folder,gui=True,observations=False):
         intervals=[])
     if observations:
         special=('branch_comparison','residual_view','observation_exit','pivot_preview','fallback_reserve',
-                 'short_bend')
+                 'short_bend','corridor_veto','corridor_escape_checks','home_link')
         # Same dwell geometry, with separate diagnostic intervals. The
         # published exploration-only acceptance gate stays unchanged.
         terminal=r['return_home']['events'][-1]
@@ -204,6 +204,10 @@ def summarize(folder,gui=True,observations=False):
             home_detours_filtered=sum(s.get('home_detours_filtered',0) for s in decisions)
                 if any('home_detours_filtered' in s for s in decisions) else None,
             home_detours_vetoed=sum(s['status']=='DEFER_HOME_DETOUR' for s in decisions),
+            home_link_rejections=sum(s.get('home_link_rejections',0) for s in decisions)
+                if any('home_link_rejections' in s for s in decisions) else None,
+            home_link_handoff_vetoes=sum(s['status'] in ('HOME_LINK_LOST','RECHECK_HOME_LINK_AT_ARRIVAL')
+                                         for s in decisions),
             short_bend_checks=[dict(t=s['time'],accepted=s['accepted'],**s['short_bend'])
                                for s in decisions if s.get('short_bend')],
             goals=[dict(time=g['time'],space=g['search'].get('search_space'),
@@ -239,7 +243,7 @@ def plot(runs,output):
     longest=0.
     for i,(rec,t,d,_) in enumerate(runs):
         name=rec['version'][:7]
-        colors=('#53627b','#c75e37','#8344a4','#cd890d','#2f6fbb','#00796b')
+        colors=('#53627b','#c75e37','#8344a4','#cd890d','#2f6fbb','#00796b','#c52967')
         color=colors[i%len(colors)]
         ax.plot(t,d,color=color,lw=2,label=name)
         dwell=rec['dwell']['longest']['seconds']
@@ -256,7 +260,7 @@ def plot(runs,output):
     title=('半径 0.5 米内最长连续驻留　深色为探索期，浅色延伸至全程最大值　虚线为探索期 25 秒上限'
            if full else '同一半径 0.5 米区域内的最长连续驻留时间，虚线为 25 秒上限')
     bar.set_title(title,fontproperties=font,loc='left',size=12,color=ink)
-    ax.legend(ncol=min(len(runs),6),loc='upper left',frameon=False)
+    ax.legend(ncol=min(len(runs),7),loc='upper left',frameon=False)
     ax.set_ylim(0,max(max(r[2]) for r in runs)*1.19)
     ax.set_xlabel('仿真时间（秒）',fontproperties=font)
     ax.set_ylabel('距起点（米）',fontproperties=font)
