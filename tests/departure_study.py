@@ -179,13 +179,33 @@ def summarize(folder,gui=True,observations=False):
             if any('finishing_retraces' in s for s in decisions) else None,
         intervals=[])
     if observations:
-        special=('branch_comparison','residual_view','observation_exit','pivot_preview','fallback_reserve')
+        special=('branch_comparison','residual_view','observation_exit','pivot_preview','fallback_reserve',
+                 'short_bend')
+        # Same dwell geometry, with separate diagnostic intervals. The
+        # published exploration-only acceptance gate stays unchanged.
+        terminal=r['return_home']['events'][-1]
+        finish=terminal['time']
+        if terminal['event'] not in ('succeeded','failed') or finish<end:
+            raise ValueError('Missing return terminal event')
+        whole=measure(track,finish,events)
+        home_track=track[track[:,0]>=end-1.e-7]
+        if len(home_track)==0 or abs(home_track[0,0]-end)>1.e-7:
+            raise ValueError('Missing measured pose at return trigger')
+        home=measure(home_track,finish,events) if finish-end>=.1-1.e-7 else None
+        def periods(record):
+            return {key:record[key] for key in ('longest','most')} if record else None
         summary['observations']=dict(
+            full_dwell=periods(whole),return_dwell=periods(home),
             largest_pivot=largest_pivot(track,command_intervals(commands,track[0,0],end)),
             max_selection_wall_s=max((s['worker_wall_s'] for s in decisions
                                       if s.get('worker_wall_s') is not None),default=None),
             rejected_approaches=sum(s.get('reserve_rejections',0) for s in decisions)
                 if any('reserve_rejections' in s for s in decisions) else None,
+            home_detours_filtered=sum(s.get('home_detours_filtered',0) for s in decisions)
+                if any('home_detours_filtered' in s for s in decisions) else None,
+            home_detours_vetoed=sum(s['status']=='DEFER_HOME_DETOUR' for s in decisions),
+            short_bend_checks=[dict(t=s['time'],accepted=s['accepted'],**s['short_bend'])
+                               for s in decisions if s.get('short_bend')],
             goals=[dict(time=g['time'],space=g['search'].get('search_space'),
                         **{k:g['search'][k] for k in special if k in g['search']})
                    for g in r['goals'] if g['time']<end and any(k in g['search'] for k in special)])
@@ -211,21 +231,31 @@ def plot(runs,output):
     fig,(ax,bar)=plt.subplots(2,1,figsize=(12,7.4),gridspec_kw={'height_ratios':[2.6,1]})
     fig.subplots_adjust(left=.105,right=.97,top=.84,bottom=.085,hspace=.46)
     ink='#17344c'
+    full=all('observations' in rec for rec,*_ in runs)
+    scope='上图为探索期，底图另列全程' if full else '只统计返航前'
     fig.text(.055,.93,'Go2   /   离开起点后，是否又在局部徘徊？',color=ink,fontproperties=font,size=20)
-    fig.text(.055,.877,'MuJoCo 图形闭环   ·   雷达步幅 1   ·   每版一次   ·   FAST-LIO2 位姿   ·   只统计返航前',
+    fig.text(.055,.877,'MuJoCo 图形闭环   ·   雷达步幅 1   ·   每版一次   ·   FAST-LIO2 位姿   ·   '+scope,
              color='#506678',fontproperties=font,size=12)
+    longest=0.
     for i,(rec,t,d,_) in enumerate(runs):
         name=rec['version'][:7]
         colors=('#53627b','#c75e37','#8344a4','#cd890d','#2f6fbb','#00796b')
         color=colors[i%len(colors)]
         ax.plot(t,d,color=color,lw=2,label=name)
-        dwell=rec['dwell']['longest']
-        bar.barh(name,dwell['seconds'],height=.61,color=color)
-        bar.text(dwell['seconds']+.6,name,f"{dwell['seconds']:.1f} s",va='center',color=ink)
+        dwell=rec['dwell']['longest']['seconds']
+        total=rec['observations']['full_dwell']['longest']['seconds'] if full else dwell
+        longest=max(longest,total)
+        if full:
+            bar.barh(name,total,height=.61,color=color,alpha=.28)
+        bar.barh(name,dwell,height=.61,color=color)
+        label=f"{dwell:.1f} / {total:.1f} s" if full else f"{dwell:.1f} s"
+        bar.text(max(total+.6,26.) if full else total+.6,name,label,va='center',color=ink)
     bar.axvline(25,ls='--',color='#ab1a36',lw=1.5)
     bar.invert_yaxis()
-    bar.set_xlim(0,max(28,max(r[0]['dwell']['longest']['seconds'] for r in runs)*1.16))
-    bar.set_title('同一半径 0.5 米区域内的最长连续驻留时间，虚线为 25 秒上限',fontproperties=font,loc='left',size=12,color=ink)
+    bar.set_xlim(0,max(34 if full else 28,longest*1.16))
+    title=('半径 0.5 米内最长连续驻留　深色为探索期，浅色延伸至全程最大值　虚线为探索期 25 秒上限'
+           if full else '同一半径 0.5 米区域内的最长连续驻留时间，虚线为 25 秒上限')
+    bar.set_title(title,fontproperties=font,loc='left',size=12,color=ink)
     ax.legend(ncol=min(len(runs),6),loc='upper left',frameon=False)
     ax.set_ylim(0,max(max(r[2]) for r in runs)*1.19)
     ax.set_xlabel('仿真时间（秒）',fontproperties=font)
