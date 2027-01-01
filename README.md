@@ -18,6 +18,10 @@ bash start_camera_coverage.sh --fast --camera-route adaptive --local-navigation 
 OFFICE_DOMAIN_ID=209 bash tests/run_local_trial.sh office none 240 local 1 gui lateral
 ```
 
+[最新研发版本 `go2-v0.14-paired-return`](docs/ITERATIONS.md#通道复访与局部样条) 在普通前进路线受阻时加入三次 B 样条反弹候选，在已标定圆弧上增加动态前瞻检查。返航搜索与执行共用横向余量并可尝试偏置入口。最新一次办公室仿真有 4 次实际转弯，3 次完成交接，1 次因扫掠区域变化中止。最长局部驻留 37.5 s，最终距起点 1.170 m，视觉覆盖和返航均未通过。该场没有触发反弹绕行。见[实测转弯](docs/v14-turns.png)、[驻留](docs/v14-dwell.png)与[第一阶段复核](docs/stage1-6aa66f1.txt)。
+
+![样条版与两次返航升级的轨迹、驻留位置和地面缺格](docs/v14-runs.png)
+
 [v0.10 实验记录](docs/ITERATIONS.md#v010-补扫后的转向与回程)保留六场完整图形仿真和两次中断。研发标签 `go2-v0.10-rejoin` 的最新控制提交 `8ae14b4` 仍有折返，保护返航失败。复现标签 `go2-v0.10-office-trial` 对应 `87f8bb5`，一次办公室试验的最长驻留 23.9 s，左右各侧移一次，保护返航误差 0.125 m 并停稳。该次仍有 6.90 m 反向重走，未达到视觉全覆盖。不能把不同控制提交合并为同版本复测。
 
 下图红圈标出每次探索中连续驻留最久的位置，黄色短线标出实际横移。另有[后三场轨迹](docs/v10-latest.png)、[探索期与全程驻留](docs/v10-dwell.png)及 [v0.9 实验记录](docs/ITERATIONS.md#v09-起步与侧向观察)。

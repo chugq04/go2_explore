@@ -1,0 +1,203 @@
+[
+  {
+    "run": "20261231_180944_375033",
+    "commit": "99aa5f16a30e38a41775f4ad6f2dc71159d851c6",
+    "final_sensor_map_only": true,
+    "controller_tree": "7ce71fcf44ccbe60ed6107a5da5d4e85c0f0233f",
+    "outcome": "failed",
+    "failure": "return_plan_attempts_exhausted",
+    "accepted_plans": [],
+    "source_events": []
+  },
+  {
+    "run": "20270101_164057_729053",
+    "commit": "53acee3983516eb3cbd5f05352b2d338bacd5c10",
+    "final_sensor_map_only": true,
+    "controller_tree": "7ce71fcf44ccbe60ed6107a5da5d4e85c0f0233f",
+    "outcome": "failed",
+    "failure": "current_pose_unsafe",
+    "accepted_plans": [
+      {
+        "time": 242.298,
+        "method": "sparse_visibility",
+        "translations": [
+          {
+            "start": [
+              0.8199810516184423,
+              2.8534140269296158,
+              -3.0281175637111577
+            ],
+            "end": [
+              -0.17358755601899056,
+              2.7401823091231057,
+              -3.0281175637111577
+            ],
+            "sweep": true,
+            "margin": true,
+            "both": true
+          },
+          {
+            "start": [
+              -0.17358755601899056,
+              2.7401823091231057,
+              -1.5704966591265275
+            ],
+            "end": [
+              -0.1727594345155391,
+              -0.023283910537702297,
+              -1.5704966591265275
+            ],
+            "sweep": true,
+            "margin": true,
+            "both": true
+          }
+        ],
+        "tight_pivots_live": null,
+        "tight_pivots_final": [
+          1
+        ]
+      },
+      {
+        "time": 263.098,
+        "method": "direct_forward",
+        "translations": [
+          {
+            "start": [
+              -0.08963337341999972,
+              1.897462995693139,
+              -1.6140473252147574
+            ],
+            "end": [
+              -0.1727594345155391,
+              -0.023283910537702297,
+              -1.6140473252147574
+            ],
+            "sweep": true,
+            "margin": false,
+            "both": false
+          }
+        ],
+        "tight_pivots_live": null,
+        "tight_pivots_final": []
+      }
+    ],
+    "source_events": [
+      {
+        "time": 262.898,
+        "reason": "unsafe_swept_horizon",
+        "rejection": {
+          "reason": "occupied",
+          "details": {
+            "voxel": [
+              208,
+              244,
+              9
+            ],
+            "profile": "general_fast",
+            "fraction": 0.3333333333333333,
+            "pose": [
+              -0.08848849382782532,
+              1.85974036308785,
+              -1.6112034119344052,
+              0.0
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "run": "20270101_165052_847640",
+    "commit": "5066ee28ab0143b610b82a6ca38adc54ed23b2ba",
+    "final_sensor_map_only": true,
+    "controller_tree": "7ce71fcf44ccbe60ed6107a5da5d4e85c0f0233f",
+    "outcome": "failed",
+    "failure": "return_plan_attempts_exhausted",
+    "accepted_plans": [
+      {
+        "time": 242.298,
+        "method": "sparse_visibility",
+        "translations": [
+          {
+            "start": [
+              1.8147985447647008,
+              2.997037891616265,
+              3.13290166529844
+            ],
+            "end": [
+              -0.4312994798942652,
+              3.0165591947549517,
+              3.13290166529844
+            ],
+            "sweep": true,
+            "margin": true,
+            "both": true
+          },
+          {
+            "start": [
+              -0.4312994798942652,
+              3.0165591947549517,
+              -1.4859500574005555
+            ],
+            "end": [
+              -0.17275943451554748,
+              -0.023283910537725147,
+              -1.4859500574005555
+            ],
+            "sweep": false,
+            "margin": false,
+            "both": false
+          }
+        ],
+        "tight_pivots_live": null,
+        "tight_pivots_final": [
+          2
+        ]
+      }
+    ],
+    "source_events": [
+      {
+        "time": 287.798,
+        "reason": "unsafe_swept_horizon",
+        "rejection": {
+          "reason": "occupied",
+          "details": {
+            "voxel": [
+              205,
+              196,
+              5
+            ],
+            "profile": "general_fast",
+            "fraction": 1.0,
+            "pose": [
+              -0.1245022290698774,
+              0.236033460938102,
+              -1.4972234539619547,
+              0.0
+            ]
+          }
+        }
+      }
+    ]
+  },
+  {
+    "run": "20270101_170348_835162",
+    "commit": "e95ca4c4c33734a9b21d6d2b453a4225944b38bf",
+    "final_sensor_map_only": true,
+    "controller_tree": "7ce71fcf44ccbe60ed6107a5da5d4e85c0f0233f",
+    "outcome": "failed",
+    "failure": "return_stalled",
+    "accepted_plans": [],
+    "source_events": []
+  },
+  {
+    "run": "20270101_171830_156703",
+    "commit": "6aa66f1c933ee4b1367a50928b00963eb32287b0",
+    "final_sensor_map_only": true,
+    "controller_tree": "7ce71fcf44ccbe60ed6107a5da5d4e85c0f0233f",
+    "outcome": "failed",
+    "failure": "return_plan_attempts_exhausted",
+    "accepted_plans": [],
+    "source_events": []
+  }
+]

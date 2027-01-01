@@ -1,0 +1,87 @@
+[
+  {
+    "run": "20261231_180823_759499",
+    "commit": "99aa5f16a30e38a41775f4ad6f2dc71159d851c6",
+    "retry": "20261231_180944_375033",
+    "state": "INTERRUPTED",
+    "process_exit": 143,
+    "display_log": "X connection to :104 broken (explicit kill or server shutdown).",
+    "cause_confirmed": false,
+    "physics_receipt": false,
+    "last_mission_sample_s": 35.198,
+    "options": {
+      "stride": 1,
+      "headless": false,
+      "unpaced": false,
+      "rviz": true,
+      "camera_panel": true
+    },
+    "matches_retry": [
+      "source_hashes",
+      "config",
+      "run_options"
+    ],
+    "sha256": {
+      "launch.json": "743f885481fdae4e140a82f397f1ee0f5e40d298bc4091cf14b6931a5f916280",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "b9d5691fc431f740aee0d1ff4238e0d18ecd85c87223539c14ab281b41501c73"
+    }
+  },
+  {
+    "run": "20261231_181955_168785",
+    "commit": "53acee3983516eb3cbd5f05352b2d338bacd5c10",
+    "retry": "20270101_164057_729053",
+    "state": "INTERRUPTED",
+    "process_exit": null,
+    "display_log": "XIO:  fatal IO error 0 (Success) on X server \":105\"",
+    "cause_confirmed": false,
+    "physics_receipt": false,
+    "last_mission_sample_s": 72.19800000000001,
+    "options": {
+      "stride": 1,
+      "headless": false,
+      "unpaced": false,
+      "rviz": true,
+      "camera_panel": true
+    },
+    "matches_retry": [
+      "source_hashes",
+      "config",
+      "run_options"
+    ],
+    "sha256": {
+      "launch.json": "e6e5d642c059916baf63698b7150b734b1dd3504447e4e41197859ac53f2683e",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "89eaf9b150dd21a56972e53538cbf7db54a8eedf227252e87423f1ad64a396f8",
+      "camera_checkpoint.npz": "9afe8405b71383fbdd48e3aa3ef46ec9d90580271afe26308b8f5a9f5460d29b"
+    }
+  },
+  {
+    "run": "20270101_170232_378722",
+    "commit": "e95ca4c4c33734a9b21d6d2b453a4225944b38bf",
+    "retry": "20270101_170348_835162",
+    "state": "INTERRUPTED",
+    "process_exit": 143,
+    "display_log": "X connection to :99 broken (explicit kill or server shutdown).",
+    "cause_confirmed": false,
+    "physics_receipt": false,
+    "last_mission_sample_s": 33.198,
+    "options": {
+      "stride": 1,
+      "headless": false,
+      "unpaced": false,
+      "rviz": true,
+      "camera_panel": true
+    },
+    "matches_retry": [
+      "source_hashes",
+      "config",
+      "run_options"
+    ],
+    "sha256": {
+      "launch.json": "898d9ffa798cd01d49d52ab6e03e96e9bf2a0e0855c0da308473383940de74cc",
+      "sim_layout.json": "b82109d2b802c8fb92375cdd5c6abebe5f8475c51080fc70d9f863639614311a",
+      "mission.jsonl": "c236b350800027fd828f3dac5c11f55a13b00435b92fd294c0042b1c53fcc2ed"
+    }
+  }
+]
