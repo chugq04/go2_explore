@@ -278,5 +278,64 @@ class ReturnMarginTests(unittest.TestCase):
         self.assertEqual(e.follower.command((.09,2.,np.pi),e.valid,lambda _:False)[0],0.)
         self.assertEqual(e.follower.index,2)
 
+    def test_paired_entries_when_centre_can_stand_but_cannot_be_approached(self):
+        from exploration.return_route import plan_return,return_valid,approach_tail
+        for sign in (-1.,1.):
+            e=self.scene()
+            self.obstacle(e,-.47,sign*.17)
+            for y in (-.94,.94):
+                i,j,k=e.map.world_to_grid([0.,y,.275])
+                e.map.hits[:,j,k]=1
+            e.grid=e.map.query_2d()
+            before=e.map.hits.copy()
+            self.assertTrue(e.valid(e.pose,(0.,0.,np.pi)))
+            path,info=plan_return(e,5.)
+            self.assertEqual(info['method'],'offset_home_approach',info)
+            self.assertTrue(info['stages'][-1]['offset_entry'])
+            self.assertLessEqual(np.linalg.norm(path[-1][:2]),.12)
+            self.assertTrue(approach_tail(e,path))
+            self.assertTrue(all(return_valid(e,a,b) for a,b in zip(path,path[1:])))
+            np.testing.assert_array_equal(e.map.hits,before)
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_offset_braking_extension_must_survive_handoff(self):
+        e=self.scene()
+        self.assertTrue(e.valid(e.pose,(0.,0.,np.pi)))
+        c=HomeControl(e)
+        self.addCleanup(c.close)
+        with patch('exploration.home_control.plan_return',return_value=(
+                [tuple(e.pose),(0.,0.,np.pi)],dict(method='offset_home_approach'))):
+            c.start(e.now,'budget')
+            c.step(e.now+.1)
+            wait_reply(c)
+            self.obstacle(e,-.57,.10)
+            self.assertTrue(e.valid(e.pose,(0.,0.,np.pi)))
+            self.assertEqual(c.step(e.now+.2),(0.,0.,0.))
+            self.assertEqual(c.phase,'replan_wait')
+
+    def test_empty_or_collinear_obstacle_set_never_invents_pairs(self):
+        from exploration.return_route import _bottleneck_pairs
+        e=self.scene()
+        for n in (0,1,2,4):
+            e.grid['obstacle'][10:10+n,15]=True
+            clear=np.ones_like(e.grid['obstacle'],float)
+            self.assertFalse(list(_bottleneck_pairs(e,e.grid,clear,lambda:None)))
+
+    def test_wide_turn_sites_either_side_of_gap_are_hints_only(self):
+        from exploration.return_route import _bottleneck_pairs
+        from scipy.ndimage import distance_transform_edt
+        e=self.scene()
+        for y in (-.47,.47):
+            self.obstacle(e,1.,y)
+        self.obstacle(e,2.9,2.)
+        clear=distance_transform_edt(~e.grid['obstacle'])*e.map.resolution
+        pairs=list(_bottleneck_pairs(e,e.grid,clear,lambda:None))
+        self.assertTrue(pairs)
+        self.assertTrue(any(min(p[0],q[0])<1.<max(p[0],q[0]) for p,q in pairs))
+        i,j=e.map.world_to_grid([1.,0.])
+        e.grid['overhead'][i-2:i+3,j-2:j+3]=True
+        self.assertFalse(list(_bottleneck_pairs(e,e.grid,clear,lambda:None)))
+        self.assertFalse(e.camera_coverage.records)
+
 
 if __name__=='__main__':unittest.main()

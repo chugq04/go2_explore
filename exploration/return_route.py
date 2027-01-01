@@ -20,15 +20,23 @@ def padded_return(e):
 
 def return_valid(e,a,b):
     """Use one contract for route search, handoff and actual stopping sweeps."""
-    if not e.valid(a,b):
-        return False
     if padded_return(e) and math.dist(a[:2],b[:2])>1.e-8:
         from .glide import bypass_reserve
         if not bypass_reserve(e,a,b):
             e.last_rejection=dict(reason='return_tracking_margin',details=dict(
                 start=list(a),end=list(b),revision=e.map.revision))
             return False
-    return True
+    return e.valid(a,b)
+
+
+def approach_tail(e,path):
+    """Extra braking recheck for any offset return on the current map."""
+    if len(path)<2 or math.dist(path[-1][:2],e.start[:2])>.12+1.e-9:
+        return False
+    a,b=path[-2:]
+    stop=.15*e.follower.horizon
+    q=(b[0]+stop*math.cos(b[2]),b[1]+stop*math.sin(b[2]),b[2])
+    return return_valid(e,a,q)
 
 
 def tight_pivots(e,path):
@@ -58,7 +66,107 @@ class _BudgetExpired(Exception):
     pass
 
 
-def _visibility_return(e, grid, current, home, valid, remaining, stats):
+def _bottleneck_pairs(e,grid,clear,remaining):
+    """Propose paired pivots on opposite sides of observed narrow gaps.
+
+    An empty disk through two obstacle cell centres gives a potential
+    passage normal. A pair preserves its perpendicular bearing exactly,
+    even when independently snapped graph sites would miss the gap.
+    No inferred free space or route permission follows from this geometry.
+    """
+    from scipy.spatial import Delaunay,QhullError,cKDTree
+    from .aisle import open_leg
+    from .glide import BYPASS_RESERVE_M,bypass_reserve
+    m=e.map
+    occupied=grid['obstacle']
+    boundary=occupied & ~ndi.binary_erosion(occupied)
+    points=m.grid_to_world(np.argwhere(boundary))
+    if len(points)<3:
+        return
+    remaining()
+    try:
+        tri=Delaunay(points).simplices
+    except QhullError:
+        return
+    edges=np.concatenate((tri[:,[0,1]],tri[:,[0,2]],tri[:,[1,2]]))
+    edges=np.unique(np.sort(edges,axis=1),axis=0)
+    a,b=points[edges.T]
+    length=np.linalg.norm(a-b,axis=1)
+    centres=(a+b)*.5
+    radius=length*.5
+    band=(radius>m.half_extents[1]+BYPASS_RESERVE_M+.5*m.resolution)&(radius<m.radius+m.resolution)
+    ids=np.flatnonzero(band)
+    if not len(ids):
+        return
+    gaps=cKDTree(points).query(centres[ids])[0]
+    ids=ids[gaps>=radius[ids]-1.e-8]
+    chosen=[]
+    for i in ids[np.argsort(radius[ids],kind='stable')]:
+        remaining()
+        mid=centres[i]
+        if any(math.dist(mid,p)<m.radius*.5 for p in chosen):
+            continue
+        delta=(b[i]-a[i])/length[i]
+        axis=np.array([delta[1],-delta[0]])
+        yaw=math.atan2(axis[1],axis[0])
+        # Leave turning space beyond each side. Do not snap either endpoint
+        # towards a different graph vertex when the passing margin is small.
+        found=False
+        for scale in (1.35,1.8,1.1,2.25):
+            pair=mid+np.array([[-1.],[1.]])*axis*(scale*m.radius)
+            ij=m.world_to_grid(pair)
+            if not m._valid(ij).all() or np.min(clear[tuple(ij.T)])<m.radius+.025:
+                continue
+            path=[(*xy,yaw) for xy in pair]
+            if not bypass_reserve(e,*path) or not open_leg(e,path):
+                continue
+            if not found:
+                chosen.append(mid)
+                found=True
+            yield tuple(pair[0]),tuple(pair[1])
+        if len(chosen)>=8:
+            break
+
+
+def _home_entries(e,clear,home,remaining):
+    """Search the existing planning disk when centre access is constrained.
+
+    Return oriented final edges with lateral stand-off, never a new home.
+    Screening checks measured pivot space and padding through slow braking.
+    The lazy graph still validates the incoming turn and both full sweeps.
+    """
+    from .glide import bypass_reserve
+    from .aisle import open_leg
+    m=e.map
+    stop=.15*e.follower.horizon
+    choices=[]
+    for yaw in np.arange(-36,36)*math.pi/36:
+        remaining()
+        u=np.array([math.cos(yaw),math.sin(yaw)])
+        normal=np.array([-u[1],u[0]])
+        for d in (1.5*m.radius,2.5*m.radius):
+            for miss in (.055,-.055,.085,-.085,.105,-.105,.119,-.119):
+                q=np.asarray(home[:2])+miss*normal
+                xy=q-d*u
+                cell=m.world_to_grid(xy)
+                if not m._valid(cell) or clear[tuple(cell)]<m.radius+.025:
+                    continue
+                a=(*xy,yaw)
+                tail=(*(q+stop*u),yaw)
+                if not bypass_reserve(e,a,tail) or not open_leg(e,[a,tail]):
+                    continue
+                choices.append((abs(miss),-clear[tuple(cell)],tuple(xy),tuple(q)))
+                break
+    entries=[]
+    for _,_,p,q in sorted(choices):
+        if not any(math.dist(p,a)<.12 for a,_ in entries):
+            entries.append((p,q))
+        if len(entries)>=18:
+            break
+    return entries
+
+
+def _visibility_return(e, grid, current, home, valid, remaining, stats,*,bottlenecks=False):
     """Lazy directed visibility graph with arbitrary forward bearings.
 
     Only the graph *proposals* use a projected swept-width heuristic. No
@@ -100,18 +208,39 @@ def _visibility_return(e, grid, current, home, valid, remaining, stats):
         if abs(wrap(e.history[i+10][3]-e.history[i-10][3]))<.25:continue
         for dx,dy in ((.3,0),(-.3,0),(0,.3),(0,-.3)):
             add(np.asarray(e.history[i][1:3])+[dx,dy],.19)
+    pairs=[]
+    entries={}
+    if bottlenecks:
+        for pair in _bottleneck_pairs(e,grid,clear,remaining):
+            if any(math.dist(p,q)<.05 for p in pair for q in (current[:2],home[:2])):
+                continue
+            pairs.append(pair)
+            sites.extend(pair)
+        stats['candidate_pairs']=len(pairs)
+        for p,q in _home_entries(e,clear,home,remaining):
+            entries[len(sites)]=q
+            sites.append(p)
+        stats['candidate_entries']=len(entries)
+        if not pairs and not entries:
+            stats['reason']='no_extra_pivots'
+            return []
     nodes=np.asarray(sites);adj=[[] for _ in sites];stats['nodes']=len(nodes)
     for i,p in enumerate(nodes):
         remaining()
         if i==1:continue
         ds=np.linalg.norm(nodes-p,axis=1);js=np.flatnonzero((ds>=.30)&(np.arange(len(nodes))!=0))
         if not len(js):continue
-        points=np.linspace(p,nodes[js],2+int(ds[js].max()/.05))
+        # Node 1 is a virtual sink for offset terminal edges only.
+        ends=nodes[js].copy()
+        if i in entries:
+            ends[js==1]=entries[i]
+        points=np.linspace(p,ends,2+int(ds[js].max()/.05))
         ids=m.world_to_grid(points);gaps=clear[tuple(np.moveaxis(ids,-1,0))].min(0)
         for j,gap in zip(js,gaps):
             if gap<width:continue
-            yaw=math.atan2(nodes[j,1]-p[1],nodes[j,0]-p[0])
-            cost=ds[j]+.13/max(.07,gap-width)+.2
+            q=entries[i] if j==1 and i in entries else nodes[j]
+            yaw=math.atan2(q[1]-p[1],q[0]-p[0])
+            cost=math.dist(q,p)+.13/max(.07,gap-width)+.2
             adj[i].append((int(j),yaw,cost))
     stats['links']=sum(map(len,adj));stats['rejected_turns']=stats['rejected_legs']=0
     turns=set();legs=set();verified=set()
@@ -134,16 +263,34 @@ def _visibility_return(e, grid, current, home, valid, remaining, stats):
             edges.append((prev[key][0],*key));key=prev[key]
         path=[current]
         for old,i,j in reversed(edges):
-            p=path[-1];q=sites[j];yaw=math.atan2(q[1]-p[1],q[0]-p[0]);pivot=(*p[:2],yaw);end=(*q,yaw)
+            p=path[-1]
+            q=entries[i] if j==1 and i in entries else sites[j]
+            yaw=math.atan2(q[1]-p[1],q[0]-p[0])
+            pivot=(*p[:2],yaw);end=(*q,yaw)
             if (p,pivot) not in verified and not valid(p,pivot):
                 turns.add((old,i,j));stats['rejected_turns']+=1;break
             verified.add((p,pivot))
+            if bottlenecks:
+                from .aisle import open_leg
+                if not open_leg(e,[pivot,end]):
+                    legs.add((i,j));stats['rejected_legs']+=1;break
             if (pivot,end) not in verified and not valid(pivot,end):
                 legs.add((i,j));stats['rejected_legs']+=1;break
+            if j==1 and i in entries:
+                stop=.15*e.follower.horizon
+                tail=(q[0]+stop*math.cos(yaw),q[1]+stop*math.sin(yaw),yaw)
+                if not valid(pivot,tail):
+                    legs.add((i,j));stats['rejected_legs']+=1;break
+                stats['offset_entry']=True
             verified.add((pivot,end))
             if abs(wrap(yaw-p[2]))>1.e-12:path.append(pivot)
             path.append(end)
         else:
+            if bottlenecks:
+                edges_on_path={(p[:2],q[:2]) for p,q in zip(path,path[1:])}
+                stats['used_pairs']=[pair for pair in pairs if pair in edges_on_path or pair[::-1] in edges_on_path]
+                visited={p[:2] for p in path}
+                stats['paired_sites_visited']=sum(p in visited for pair in pairs for p in pair)
             stats['reason']='clear';stats['graph_cost']=float(g)
             return path
     stats['reason']='no_verified_graph_route';return []
@@ -277,6 +424,12 @@ def plan_return(e, max_wall_s=8.):
                 path=_visibility_return(e,grid,current,home,valid,remaining,stage)
                 result=accepted(path,'sparse_visibility')
                 if result is not None:return result
+                if padded_return(e):
+                    stage=dict(method='paired_visibility',reason='search_budget')
+                    info['stages'].append(stage)
+                    path=_visibility_return(e,grid,current,home,valid,remaining,stage,bottlenecks=True)
+                    result=accepted(path,'offset_home_approach' if stage.get('offset_entry') else 'paired_visibility')
+                    if result is not None:return result
             # A historic corner can join two long straight segments even if
             # the aisle is not exactly parallel to either map axis.
             lanes=[]
