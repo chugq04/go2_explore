@@ -33,6 +33,8 @@ class HomeControl:
         self._replies=queue.Queue();self._thread=None;self._generation=0
         self._last_try=-float('inf');self._last_progress=None;self._progress_pose=None
         self._settle_since=None;self._events=[];self._attempts=0;self._last_plan=None
+        self._observed_once=False
+        self._observing=None
         self._last_now=None;self._closed=False;self.last_command=ZERO
 
     def start(self, now, reason):
@@ -61,6 +63,8 @@ class HomeControl:
         if self._thread is not None and self._thread.is_alive():return
         if self._attempts>=self.max_attempts:
             self._finish(now,False,'return_plan_attempts_exhausted');return
+        from .home_observation import unresolved
+        cells=[] if self._observed_once else unresolved(self.e)
         state=snapshot(self.e)
         state.start=self.home.copy();state.follower.allow_reverse=False
         self._generation+=1;generation=self._generation
@@ -68,7 +72,13 @@ class HomeControl:
         replies=self._replies;budget=self.plan_budget
         def worker():
             try:
+                deadline=time.perf_counter()+budget
                 path,info=plan_return(state,max_wall_s=budget)
+                if not path and cells and info.get('reason')=='unsafe_home':
+                    from .home_observation import propose
+                    approach=propose(state,cells,deadline)
+                    if approach:
+                        info=dict(info,observation=dict(path=approach,cells=cells))
                 result=(generation,start,path,info,None)
             except Exception as exc:
                 result=(generation,start,[],{},type(exc).__name__+': '+str(exc))
@@ -83,11 +93,34 @@ class HomeControl:
         if generation!=self._generation:return
         self._last_plan=dict(info)
         if error:self._last_plan.update(reason='planner_exception',error=error)
-        if not path:
+        observation=info.get('observation')
+        if not path and observation is None:
             self.phase='replan_wait';return
         pose=np.asarray(self.e.pose,float)
         if np.linalg.norm(pose[:2]-start[:2])>.08 or abs(wrap(pose[2]-start[2]))>.12:
             self.phase='replan_wait';self._last_plan['acceptance']='stale_start';return
+        if observation is not None:
+            from .home_observation import valid,unresolved
+            cells=unresolved(self.e)
+            try:
+                approach=np.asarray(observation['path'],dtype=float)
+                accepted=(not self._observed_once and not path and info.get('reason')=='unsafe_home'
+                          and cells and cells==observation['cells']
+                          and approach.shape==(3,3)
+                          and np.allclose(approach[0],start,atol=1.e-8,rtol=0.)
+                          and valid(self.e,approach,cells))
+            except (ValueError,TypeError,KeyError,IndexError):
+                accepted=False
+            if not accepted:
+                self.phase='replan_wait';self._last_plan['acceptance']='observation_rejected';return
+            approach=approach.tolist()
+            self._last_plan['acceptance']='observation_only'
+            self._observed_once=True
+            self._observing=cells
+            self._follower.set_path(approach)
+            self.phase='following'
+            self._events.append(dict(time=now,event='home_reobservation',path=approach,cells=cells))
+            return
         try:
             path=[tuple(float(v) for v in p) for p in path]
             if (not np.isfinite(np.asarray(path)).all() or
@@ -143,13 +176,31 @@ class HomeControl:
         if now-self._last_progress>=self.stall_timeout:return self._finish(now,False,'return_stalled')
         self._poll(now)
         if self.phase=='following':
+            if self._observing is not None:
+                from .home_observation import unresolved,visible
+                if (unresolved(self.e)!=self._observing or
+                        not visible(self.e,self._follower.path[-1],self._observing)):
+                    self._events.append(dict(time=now,event='home_observation_changed'))
+                    self._observing=None
+                    self._follower.set_path([]);self.phase='replan_wait'
+                    return ZERO
             # PathFollower.command is the existing real API; it calls the live
             # complete swept-volume validator over its stopping horizon.
             command=self._follower.command(pose,self.e.valid,
-                cruise_ok=getattr(self.e,'_open_straight',None))
+                cruise_ok=(lambda _:False) if self._observing is not None
+                else getattr(self.e,'_open_straight',None))
+            if self._observing is not None and command[0]>0.:
+                # Keep the same live tracking, braking and turning refuge veto
+                # on a sensing leg. Do not alter the exploration follower.
+                from .local_route import guard_corridor
+                context=copy.copy(self.e)
+                context.follower=self._follower
+                context.last_plan_info=dict(adaptive=True)
+                command=guard_corridor(context,command)
             if command[0]< -1e-10:return self._finish(now,False,'reverse_command_rejected')
             if self._follower.reason in ('unsafe_swept_horizon','path_tracking_deviation',
                     'reverse_primitive_requires_replan','arrived','idle'):
+                self._observing=None
                 self._events.append(dict(time=now,event='route_replan_required',
                     reason=self._follower.reason,index=self._follower.index,pose=pose.tolist(),
                     rejection=(getattr(self.e,'last_rejection',None)
@@ -165,6 +216,7 @@ class HomeControl:
         """The downstream traffic guard vetoed a restart on this leg."""
         if self.done or self._closed or self.phase!='following':
             return
+        self._observing=None
         self._follower.set_path([])
         self.last_command=ZERO
         self.phase='replan_wait'

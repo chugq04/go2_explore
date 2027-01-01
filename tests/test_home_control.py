@@ -138,4 +138,77 @@ class HomeTests(unittest.TestCase):
         self.assertEqual(c.report()['last_plan']['acceptance'],'latest_map_verified');c.close()
 
 
+
+
+class HomeObservationTests(unittest.TestCase):
+    def scene(self):
+        from tests.test_adaptive_route import fixture
+        e=fixture(extent=9.)
+        e.cfg.update(local_navigation=True)
+        e.pose=np.array([3.,0.,np.pi])
+        e.map.current_pose=(*e.pose,0.)
+        m=e.map
+        for stamp in (0.,.1,.2):
+            m.update(np.array([[.65,.025,.085]]),(-.5,.025,.085),stamp=stamp)
+        m.update(np.array([[.025,.025,.085]]),(-.5,.025,.085),stamp=.5)
+        e.grid=m.query_2d()
+        return e
+
+    def pending(self,e):
+        c=HomeControl(e)
+        self.addCleanup(c.close)
+        c.start(e.now,'budget')
+        self.assertEqual(c.step(e.now+.1),(0,0,0))
+        wait_reply(c)
+        return c
+
+    def test_real_unsafe_home_only_one_slow_observation(self):
+        e=self.scene()
+        before=e.map.hits.copy()
+        c=self.pending(e)
+        cmd=c.step(e.now+.2)
+        self.assertEqual(cmd,(.15,0.,0.),c.report())
+        self.assertEqual(c.report()['last_plan']['acceptance'],'observation_only')
+        self.assertGreaterEqual(c._follower.path[-1][0],1.35)
+        np.testing.assert_array_equal(e.map.hits,before)
+        self.assertFalse(e.camera_coverage.records)
+        e.pose=np.array(c._follower.path[-1])
+        self.assertEqual(c.step(e.now+.3),(0,0,0))
+        self.assertFalse(c.success)
+        e.pose[0]=3.
+        c.step(e.now+2.);wait_reply(c)
+        self.assertEqual(c.step(e.now+2.1),(0,0,0))
+        self.assertEqual(c.phase,'replan_wait')
+        self.assertNotIn('observation',c.report()['last_plan'])
+        json.dumps(c.report())
+
+    def test_new_evidence_stops_before_and_during_observation(self):
+        for active in (False,True):
+            e=self.scene()
+            c=self.pending(e)
+            if active:
+                self.assertGreater(c.step(e.now+.2)[0],0.)
+            e.map.update(np.array([[.025,.025,.085]]),(-.5,.025,.085),stamp=.9)
+            self.assertEqual(c.step(e.now+.3),(0,0,0))
+            self.assertEqual(c.phase,'replan_wait')
+            self.assertFalse(c.success)
+
+    def test_deadline_obstacles_and_missing_evidence(self):
+        from exploration.home_observation import unresolved,propose
+        e=self.scene()
+        cells=unresolved(e)
+        self.assertTrue(cells)
+        self.assertFalse(propose(e,cells,time.perf_counter()-1.))
+        c=self.pending(e)
+        e.map.hits[tuple(e.map.world_to_grid([2.2,0.,.3]))]=1
+        e.grid=e.map.query_2d()
+        self.assertEqual(c.step(e.now+.2),(0,0,0))
+        self.assertEqual(c.report()['last_plan']['acceptance'],'observation_rejected')
+        e._moving_until=e.now+1.
+        self.assertFalse(unresolved(e))
+        e._moving_until=0.
+        e.map.support_hits[cells[0][:2]]=0
+        self.assertFalse(unresolved(e))
+
+
 if __name__=='__main__':unittest.main()

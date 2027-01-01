@@ -37,7 +37,8 @@ class ExplorationMapping(Mapping):
                'exploration/envelope_map.py','exploration/cruise.py','exploration/cruise_tiles.json']
         if config.get('camera_coverage_enabled'):
             files.extend(['exploration/camera_gain.py','exploration/camera_coverage.py','mapping/camera_sensor.py',
-                          'exploration/home_control.py','exploration/return_route.py','exploration/camera_panel.py',
+                          'exploration/home_control.py','exploration/home_observation.py',
+                          'exploration/return_route.py','exploration/camera_panel.py',
                           'exploration/camera_objective.py','exploration/interior.py','exploration/mission_progress.py',
                           'exploration/boundary.py','exploration/voxel.py','exploration/gap_views.py',
                           'exploration/visual_route.py','exploration/roof_views.py','exploration/aisle.py',
