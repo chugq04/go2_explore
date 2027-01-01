@@ -139,3 +139,30 @@ class Preview(unittest.TestCase):
         self.assertEqual(e.corners.command(e),(.12,0.,.18))
         self.assertEqual(e.corners.events[-1]['spline']['degree'],3)
         self.assertFalse(e.camera_coverage.records)
+
+
+class PhysicalAudit(unittest.TestCase):
+    def test_origin_aligned_to_command_and_interrupted_arc_preserved(self):
+        from tests.spline_study import turns
+        curve,spec=spline.turn_reference((0.,0.,0.),.18,3.)
+        enter=dict(event='enter',t=4.,pose=[0.,0.,0.],omega=.18,expected_s=3.,spline=spec,tracking=[])
+        events=[enter,dict(t=5.,event='stop',reason='sweep_changed')]
+        t=np.arange(10)/10.
+        commands=np.array([[4.2+s,.12,0.,.18] for s in t])
+        poses=np.array([[4.2+s,*arc_pose(enter['pose'],.18,s)] for s in t])
+        detail,traces=turns(events,commands,poses,10.)
+        self.assertEqual(len(traces),1)
+        self.assertEqual(detail[0]['abort'],'sweep_changed')
+        self.assertEqual(detail[0]['applied_samples'],10)
+        self.assertLess(detail[0]['errors']['cross_max_m'],1.e-5)
+        self.assertLess(detail[0]['errors']['yaw_max_rad'],1.e-5)
+        commands[:,1]=0.
+        detail,traces=turns(events,commands,poses,10.)
+        self.assertFalse(traces)
+        self.assertIsNone(detail[0]['errors'])
+
+    def test_unqualified_and_unattributed_turns_rejected(self):
+        from tests.spline_study import turns
+        for speed in (.12,.25):
+            with self.assertRaises(ValueError):
+                turns([],np.array([[1.,speed,0.,.18]]),np.zeros((2,4)),5.)
