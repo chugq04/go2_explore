@@ -10,7 +10,7 @@ import threading
 import time
 import numpy as np
 from .async_select import snapshot
-from .return_route import plan_return
+from .return_route import plan_return,return_valid,tight_pivots
 from .search import wrap
 
 ZERO = (0., 0., 0.)
@@ -127,7 +127,7 @@ class HomeControl:
                     math.dist(path[-1][:2],self.home[:2])>.15 or
                     any((b[0]-a[0])*math.cos(b[2])+(b[1]-a[1])*math.sin(b[2])< -1e-8
                         for a,b in zip(path,path[1:])) or
-                    not all(self.e.valid(a,b) for a,b in zip(path,path[1:])) or
+                    not all(return_valid(self.e,a,b) for a,b in zip(path,path[1:])) or
                     not self.e.valid(path[-1],path[-1])):
                 self.phase='replan_wait';self._last_plan['acceptance']='latest_map_or_direction_rejected';return
         except (ValueError,TypeError,IndexError):
@@ -135,10 +135,11 @@ class HomeControl:
         # Leave enough longitudinal room for a laterally offset endpoint
         # inside the original 15 cm settling disk. Never widen arrival.
         self._follower.final_position_limit=.04 if info.get('method')=='offset_home_approach' else .12
-        self._follower.set_path(path);self.phase='following'
+        tight=tight_pivots(self.e,path)
+        self._follower.set_path(path,tight_pivots=tight);self.phase='following'
         self._last_plan['acceptance']='latest_map_verified'
         self._events.append(dict(time=now,event='return_route_accepted',poses=len(path),
-                                 method=info.get('method'),path=path))
+                                 method=info.get('method'),path=path,tight_pivots=tight))
 
     def _stopped(self):
         evidence=getattr(self.e,'motion_evidence',None)
@@ -186,7 +187,7 @@ class HomeControl:
                     return ZERO
             # PathFollower.command is the existing real API; it calls the live
             # complete swept-volume validator over its stopping horizon.
-            command=self._follower.command(pose,self.e.valid,
+            command=self._follower.command(pose,lambda a,b:return_valid(self.e,a,b),
                 cruise_ok=(lambda _:False) if self._observing is not None
                 else getattr(self.e,'_open_straight',None))
             if self._observing is not None and command[0]>0.:

@@ -13,6 +13,47 @@ from .guidance import route_with_start_connectors, verify_guide
 from .search import astar, wrap
 
 
+def padded_return(e):
+    cfg=getattr(e,'cfg',{})
+    return cfg.get('local_navigation') and cfg.get('camera_route')=='adaptive'
+
+
+def return_valid(e,a,b):
+    """Use one contract for route search, handoff and actual stopping sweeps."""
+    if not e.valid(a,b):
+        return False
+    if padded_return(e) and math.dist(a[:2],b[:2])>1.e-8:
+        from .glide import bypass_reserve
+        if not bypass_reserve(e,a,b):
+            e.last_rejection=dict(reason='return_tracking_margin',details=dict(
+                start=list(a),end=list(b),revision=e.map.revision))
+            return False
+    return True
+
+
+def tight_pivots(e,path):
+    """Detect arrival disks whose early edge loses the next leg's reserve.
+
+    The translated outgoing edge is only an additional veto on early
+    arrival. Every issued command must pass the measured-pose sweep.
+    """
+    if not padded_return(e):
+        return []
+    from .glide import bypass_reserve
+    indices=[]
+    for i in range(1,len(path)-2):
+        a,b,p,q=path[i-1:i+3]
+        d=math.dist(a[:2],b[:2])
+        if (d<.12 or math.dist(b[:2],p[:2])>1.e-8 or math.dist(p[:2],q[:2])<.12):
+            continue
+        shift=(np.asarray(a[:2])-b[:2])*(min(.12,.35*d)/d)
+        early=(*np.add(p[:2],shift),p[2])
+        late=(*np.add(q[:2],shift),q[2])
+        if not bypass_reserve(e,early,late):
+            indices.append(i)
+    return indices
+
+
 class _BudgetExpired(Exception):
     pass
 
@@ -140,7 +181,9 @@ def plan_return(e, max_wall_s=8.):
 
     def valid(a,b):
         remaining()
-        ok=bool(e.valid(a,b))
+        ok=bool(return_valid(e,a,b))
+        if not ok and (getattr(e,'last_rejection',None) or {}).get('reason')=='return_tracking_margin':
+            info['tracking_vetoes']=info.get('tracking_vetoes',0)+1
         remaining()
         return ok
 

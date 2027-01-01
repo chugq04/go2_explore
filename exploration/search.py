@@ -88,12 +88,14 @@ class PathFollower:
             raise ValueError('Invalid heading hysteresis')
         self.path=[];self.index=0;self.reason='idle'
         self.refuge_index=None
+        self.tight_pivots=()
         self.turning=False
         self._settling_index=None
 
-    def set_path(self,path,*,refuge_index=None):
+    def set_path(self,path,*,refuge_index=None,tight_pivots=()):
         self.path=list(path);self.index=1 if len(path)>1 else 0
         self.refuge_index=refuge_index
+        self.tight_pivots=tuple(tight_pivots)
         self.brake_offset=0.
         self._settling_index=None;self.turning=False
         self.reason='tracking' if len(path)>1 else 'idle'
@@ -111,6 +113,8 @@ class PathFollower:
             # measured turning site. Only tighten it on this particular leg.
             if self.index==self.refuge_index:
                 position_tolerance=min(position_tolerance,.06)
+            if self.index in self.tight_pivots:
+                position_tolerance=min(position_tolerance,.04)
             if self.index==len(self.path)-1:position_tolerance=min(position_tolerance,self.final_position_limit)
             if not is_turn and dist<position_tolerance:self._settling_index=self.index
             settling=self._settling_index==self.index

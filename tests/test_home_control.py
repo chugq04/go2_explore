@@ -211,4 +211,72 @@ class HomeObservationTests(unittest.TestCase):
         self.assertFalse(unresolved(e))
 
 
+class ReturnMarginTests(unittest.TestCase):
+    def scene(self):
+        from tests.test_adaptive_route import fixture
+        e=fixture(extent=7.)
+        e.cfg['local_navigation']=True
+        e.pose=np.array([2.,0.,np.pi])
+        e.map.current_pose=(*e.pose,0.)
+        return e
+
+    def obstacle(self,e,x=1.,y=.37):
+        e.map.hits[tuple(e.map.world_to_grid([x,y,.275]))]=1
+        e.grid=e.map.query_2d()
+
+    def test_search_rejects_only_the_unpadded_shortcut(self):
+        from exploration.return_route import plan_return,return_valid
+        from exploration.local_route import home_link_valid
+        e=self.scene()
+        self.obstacle(e)
+        path=[tuple(e.pose),(0.,0.,np.pi)]
+        self.assertTrue(e.valid(*path))
+        self.assertFalse(home_link_valid(e,e.pose,path))
+        self.assertFalse(return_valid(e,*path))
+        route,info=plan_return(e,max_wall_s=3.)
+        self.assertGreater(info['tracking_vetoes'],0)
+        self.assertNotEqual(info['method'],'direct_forward')
+        self.assertTrue(route,info)
+        self.assertTrue(all(return_valid(e,a,b) for a,b in zip(route,route[1:])))
+        self.assertTrue(e.map.hits.any())
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_occupied_flank_on_live_handoff_or_after_first_step(self):
+        for moving in (False,True):
+            e=self.scene()
+            c=HomeControl(e)
+            self.addCleanup(c.close)
+            with patch('exploration.home_control.plan_return',side_effect=direct):
+                c.start(e.now,'budget')
+                c.step(e.now+.1)
+                wait_reply(c)
+                if moving:
+                    self.assertGreater(c.step(e.now+.2)[0],0.)
+                self.obstacle(e,x=1.55)
+                self.assertTrue(e.valid(*direct(e)[0]))
+                self.assertEqual(c.step(e.now+.3),(0.,0.,0.))
+            self.assertFalse(c.success)
+            self.assertEqual(c.phase,'replan_wait')
+            self.assertEqual(e.last_rejection['reason'],'return_tracking_margin')
+
+    def test_tighten_only_the_pivot_losing_the_outbound_margin(self):
+        from exploration.return_route import tight_pivots,return_valid
+        e=self.scene()
+        a,b,c,d=(1.,2.,np.pi),(0.,2.,np.pi),(0.,2.,-np.pi/2),(0.,0.,-np.pi/2)
+        path=[a,b,c,d]
+        self.assertFalse(tight_pivots(e,path))
+        self.obstacle(e,.42,1.25)
+        self.assertTrue(all(return_valid(e,u,v) for u,v in zip(path,path[1:])))
+        pivots=tight_pivots(e,path)
+        self.assertEqual(pivots,[1])
+        e.follower.set_path(path,tight_pivots=pivots)
+        cmd=e.follower.command((.09,2.,np.pi),e.valid,lambda _:False)
+        self.assertEqual(cmd,(.15,0.,0.))
+        self.assertEqual(e.follower.index,1)
+        e.follower.set_path(path)
+        self.assertFalse(e.follower.tight_pivots)
+        self.assertEqual(e.follower.command((.09,2.,np.pi),e.valid,lambda _:False)[0],0.)
+        self.assertEqual(e.follower.index,2)
+
+
 if __name__=='__main__':unittest.main()

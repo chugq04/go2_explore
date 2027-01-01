@@ -398,11 +398,12 @@ def reserve(e,path):
 
 def home_link_valid(e,goal,path):
     """Check the predicted endpoint and the entire connection on this map."""
+    from .return_route import return_valid
     return bool(path and np.allclose(goal,path[0],rtol=0.,atol=1.e-8)
                 and math.dist(path[-1][:2],e.start[:2])<=.12+1.e-9
                 and e.valid(goal,goal)
                 and all((b[0]-a[0])*math.cos(b[2])+(b[1]-a[1])*math.sin(b[2])>=-1.e-8
-                        and e.valid(a,b) for a,b in zip(path,path[1:])))
+                        and return_valid(e,a,b) for a,b in zip(path,path[1:])))
 
 
 def home_link_budget(e,goal):
