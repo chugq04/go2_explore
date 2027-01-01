@@ -173,6 +173,16 @@ class Corners:
                 return self.stop(e,'tracking')
             if not guard(e,e.pose,w,max(0.,remaining/RATE)):
                 return self.stop(e,'sweep_changed')
+            if 'spline' in self.active:
+                from .spline import turn_preview
+                dt=e.now-self.active['last_t']
+                measured=(math.dist(e.pose[:2],self.active['last_position'])/dt if dt>0. else SPEED)
+                check=turn_preview(self.active['spline'],elapsed,e.pose,w,measured,
+                                   max(HORIZON,remaining/RATE))
+                self.active['checks'].append(check)
+                self.active.update(last_t=e.now,last_position=tuple(e.pose[:2]))
+                if not check['allowed']:
+                    return self.stop(e,'spline_tracking')
             if remaining<=.045:
                 # Reconnect from measured pose. Do not drive back to the
                 # omitted vertex or silently promote a predicted observation.
@@ -233,8 +243,20 @@ class Corners:
             self.skipped=e._route_epoch
             self.event(e,'fallback',turn_rad=duration*w)
             return None
-        self.active=dict(epoch=e._route_epoch,time=e.now,pose=tuple(e.pose),internal=bool(inside))
-        self.event(e,'enter',omega=w,expected_s=duration,target=q,internal=bool(inside))
+        tracking={}
+        diagnostics={}
+        if e.cfg.get('local_navigation'):
+            from .spline import turn_reference,defer_entry
+            curve,reference=turn_reference(e.pose,w,duration)
+            # A short delay still goes through the straight follower and
+            # braking veto. Never wait for a different entry after passing it.
+            if defer_entry(curve,e.pose,q,d-trim):
+                return None
+            checks=[]
+            tracking=dict(spline=curve,checks=checks,last_t=e.now,last_position=tuple(e.pose[:2]))
+            diagnostics=dict(spline=reference,tracking=checks)
+        self.active=dict(epoch=e._route_epoch,time=e.now,pose=tuple(e.pose),internal=bool(inside),**tracking)
+        self.event(e,'enter',omega=w,expected_s=duration,target=q,internal=bool(inside),**diagnostics)
         return (SPEED,0.,w)
 
     def command(self,e):

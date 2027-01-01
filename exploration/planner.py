@@ -551,6 +551,8 @@ class Explorer:
             mode=result.get('mode'),identity=result.get('identity'),pose=self.pose.tolist(),
             goal=path[-1] if path else None,proposed=info.get('search_space'),
             worker_status=result.get('selection',{}).get('status'),worker_wall_s=result.get('wall_s'),
+            spline_attempts=result.get('info',{}).get('spline_attempts',[]),
+            guide_method=info.get('guide_method'),
             snapshot_revision=result.get('map_revision'),live_revision=self.map.revision,
             adaptive_candidates=result.get('selection',{}).get('adaptive_candidates'),
             adaptive_feasible=result.get('selection',{}).get('adaptive_feasible'),

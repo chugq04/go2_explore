@@ -55,7 +55,8 @@ class ExplorationMapping(Mapping):
         if config.get('local_navigation'):
             from .local_motion import MotionGuard
             self.motion_guard=MotionGuard()
-            files.extend(['exploration/local_motion.py','exploration/transient.py','exploration/local_route.py'])
+            files.extend(['exploration/local_motion.py','exploration/transient.py','exploration/local_route.py',
+                          'exploration/spline.py'])
             if config.get('lateral_observation'):
                 files.extend(['exploration/lateral.py','exploration/lateral_profile.json'])
         self.source_hashes={name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in files}

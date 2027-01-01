@@ -1,7 +1,7 @@
 """Short verified reconnections to a committed forward observation.
 
 The worker looks for a short path around a new blockage. A projected A*
-guide and a regularized polyline can only propose pivots. Every translation,
+guide and cubic spline can only propose pivots. Every translation,
 pivot, braking tail and return edge is checked with the live 3-D validator.
 """
 import math
@@ -487,6 +487,8 @@ def reserved_approach(e,path,info):
 
 
 def reconnect(e,target,budget=2.):
+    if not math.isfinite(budget) or budget<=0.:
+        return [],dict(reason='invalid_repair_budget')
     start = tuple(e.pose)
     delta = np.subtract(target[:2],start[:2])
     length = np.linalg.norm(delta)
@@ -501,11 +503,21 @@ def reconnect(e,target,budget=2.):
     # stricter than a final multilayer test, never authorizes a shortcut.
     free = g['known_free'] & g['supported'] & ~g['overhead']
     clearance = ndi.distance_transform_edt(free)*m.resolution
-    proposals = [[start[:2],target[:2]]]
+    from .spline import detour
+    proposals = [('direct',[start[:2],target[:2]],None)]
+    fallback=[]
+    refinements=[]
+    # Reserve most of the worker deadline for verified motion and fallback.
+    fit_deadline=min(deadline,time.perf_counter()+min(.25,.20*budget))
     for r in (m.radius+.08,min(m.half_extents)+.10):
         guide = guide_path(m,g,start,target,clearance,clearance_radius=r,max_expansions=2400)
         if len(guide)>2:
-            proposals.extend((regularize(guide),guide))
+            curve,attempt=detour(e,guide,fit_deadline)
+            refinements.append(attempt)
+            if curve:
+                proposals.append(('spline',curve,attempt))
+            fallback.extend([('regularized',regularize(guide),None),('astar',guide,None)])
+    proposals.extend(fallback)
     # An almost occluded departure can have no circular guide even though
     # the oriented 3-D body can leave. Propose both sides in body coordinates.
     for offset in (.18,.36,.60,.86):
@@ -513,7 +525,7 @@ def reconnect(e,target,budget=2.):
             break
         for sign in (-1.,1.):
             mid = start[:2]+.5*delta+sign*offset*lateral
-            proposals.append([start[:2],mid,target[:2]])
+            proposals.append(('offset',[start[:2],mid,target[:2]],None))
     cache = {}
     def valid(a,b):
         key=(tuple(a),tuple(b))
@@ -521,11 +533,13 @@ def reconnect(e,target,budget=2.):
             cache[key] = (bypass_reserve(e,a,b) and aisle.open_leg(e,[a,b]) and e.valid(a,b))
         return cache[key]
     choices = []
-    for proposal in proposals:
+    for method,proposal,attempt in proposals:
         left = deadline-time.perf_counter()
         if left <= 0:
             break
-        path,_ = verify_guide(start,target,proposal,valid,max_wall_s=left,allow_reverse=False)
+        path,check = verify_guide(start,target,proposal,valid,max_wall_s=left,allow_reverse=False)
+        if attempt is not None:
+            attempt.update(connection=check['reason'],verified=False)
         if not path or len(path)>10 or math.dist(path[-1][:2],target[:2])>1.e-6:
             continue
         length_m,repeat,turn,counter = aisle.path_stats(path,aisle.trail(e))
@@ -535,14 +549,21 @@ def reconnect(e,target,budget=2.):
         cost = length_m/.30+turn/e.cfg['yaw_speed_rps']+counter+repeat/.3
         if cost > aisle.budget_left(e) or not reserve(e,path):
             continue
-        choices.append((cost,path))
+        if time.perf_counter()>=deadline:
+            break
+        if attempt is not None:
+            attempt.update(verified=True,cost_s=cost)
+        choices.append((cost,path,method,attempt))
         if len(path)<=3 or len(choices)>=3:
             break
     if not choices:
-        return [],dict(reason='no_verified_local_repair',checks=len(cache))
-    cost,path = min(choices,key=lambda item:item[0])
+        return [],dict(reason='no_verified_local_repair',checks=len(cache),spline_attempts=refinements)
+    cost,path,method,chosen = min(choices,key=lambda item:item[0])
+    if chosen is not None:
+        chosen['selected']=True
     return path,dict(reason='clear',search_space='local_reconnection',
-                     estimated_cost_s=cost,checks=len(cache),alternatives=len(choices))
+                     estimated_cost_s=cost,checks=len(cache),alternatives=len(choices),
+                     guide_method=method,spline_attempts=refinements)
 
 
 def schedule(e):
