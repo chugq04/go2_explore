@@ -52,6 +52,9 @@ class ClosingTests(unittest.TestCase):
         from tests.test_forward_handoffs import result
         e=setup()
         e.cfg['local_navigation']=True
+        # After a linked view the selector must try the original closing
+        # route rather than chaining another detour at the same stop.
+        e.last_plan_info={'linked_view':{'full_targets':100}}
         path,_,info=closing_views.closing_view(e)
         self.assertTrue(info['closing_view']['arrival_pivot_checked'])
         with patch.object(closing_views,'pivot_margin',return_value=False):
@@ -146,3 +149,65 @@ class ClosingTests(unittest.TestCase):
             e.grid['known_free'].fill(False)
             self.assertFalse(closing_views.arc_available(e,path))
             self.assertIsNone(e.corners.active)
+
+
+class LinkedTests(unittest.TestCase):
+    def scene(self):
+        e=setup()
+        e.cfg['local_navigation']=True
+        return e
+
+    def test_two_leg_ranking_dispatches_only_the_first(self):
+        from tests.test_forward_handoffs import result
+        from exploration.local_route import home_link_valid
+        e=self.scene()
+        path,gain,info=closing_views.closing_view(e)
+        self.assertGreater(info['linked_view']['rate'],info['linked_view']['reference_rate'])
+        self.assertGreater(info['linked_view']['full_targets'],gain)
+        self.assertGreaterEqual(info['observation_exit']['motion_targets'],8)
+        self.assertTrue(home_link_valid(e,path[-1],info['home_link']['path']))
+        self.assertTrue(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(tuple(e.goal),path[-1])
+        self.assertGreater(math.dist(e.goal[:2],e.start[:2]),.8)
+        self.assertIsNone(e.active_result)
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_turn_only_or_exhausted_targets_do_not_win(self):
+        e=self.scene()
+        def turn_only(e,a,routes):
+            return [(100,20,5,3) for _ in routes]
+        with patch.object(closing_views,'route_gains',side_effect=turn_only):
+            self.assertIsNone(closing_views.linked_view(e))
+        e.camera_objective.targets.fill(False)
+        self.assertIsNone(closing_views.linked_view(e))
+
+    def test_no_link_if_unknown_slab_or_new_overhead(self):
+        from tests.test_forward_handoffs import result
+        e=self.scene()
+        path,_,info=closing_views.linked_view(e)
+        q=info['home_link']['path'][-1]
+        e.grid['overhead'][tuple(e.map.world_to_grid(q[:2]))]=True
+        self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(e.selection_stats['status'],'HOME_LINK_LOST')
+        e=self.scene()
+        e.map.free[e.map.world_to_grid([-.35,0.])[0],:,:]=0
+        self.assertIsNone(closing_views.linked_view(e))
+        self.assertFalse(e.camera_coverage.records)
+
+    def test_lost_braking_tail_vetoes_a_previously_valid_observation(self):
+        from tests.test_forward_handoffs import result
+        e=self.scene()
+        path,_,info=closing_views.linked_view(e)
+        with patch('exploration.return_route.approach_tail',return_value=False):
+            self.assertIsNone(closing_views.linked_view(e))
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+        self.assertEqual(e.selection_stats['status'],'HOME_LINK_LOST')
+        self.assertIsNone(e.goal)
+        self.assertIsNone(e.active_result)
+
+    def test_no_offer_with_dynamic_evidence_or_insufficient_time(self):
+        e=self.scene()
+        e._moving_until=e.now+1.
+        self.assertIsNone(closing_views.linked_view(e))
+        e.now=235.
+        self.assertIsNone(closing_views.linked_view(e))

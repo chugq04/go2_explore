@@ -94,6 +94,10 @@ def closing_view(e):
     if estimated+math.pi/rate+2*e.camera_coverage.max_range/speed<left:
         return None
     to_home = math.dist(q[:2],e.start[:2]) <= .15
+    if to_home:
+        alternative=linked_view(e,path)
+        if alternative:
+            return alternative
     for size in closing_lengths(e,length,(left-turn/rate-1.)*speed,to_home):
         b=(a[0]+size*math.cos(yaw),a[1]+size*math.sin(yaw),yaw)
         leg=prefix+[b]
@@ -119,3 +123,103 @@ def closing_view(e):
         e.selection_stats.update(status='SELECTED_CLOSING_VIEW')
         return leg,float(local[0]),info
     return None
+
+
+def linked_view(e,reference=None):
+    """Compare sensing via one intermediate pivot with direct return.
+
+    No completion transition. The via pose must generate marginal camera views
+    during translation and have a verified forward connection to home including
+    the final stopping sweep. Only the first survey leg may be dispatched.
+    """
+    from .adaptive_route import reserve as adaptive_reserve
+    from .glide import bypass_reserve,near_home_detour
+    from .local_route import reserve,home_link_valid
+    from .return_route import approach_tail
+    from .residual_views import useful
+    import numpy as np
+
+    if (not e.cfg.get('local_navigation') or e.cfg.get('camera_route')!='adaptive'
+            or not e.cfg.get('return_home') or not e.boundary_trusted
+            or e.now<getattr(e,'_moving_until',-math.inf)
+            or e.last_plan_info.get('linked_view')):
+        return None
+    a=tuple(e.pose)
+    left=aisle.budget_left(e)
+    speed=min(.24,e.cfg['speed_mps'])
+    rate=e.cfg['yaw_speed_rps']
+    radius=e.map.radius
+    distance=math.dist(a[:2],e.start[:2])
+    if distance<2*radius or left<distance/speed+3.:
+        return None
+    memory=aisle.trail(e)
+    home=e.start[:2]
+    heading=math.atan2(home[1]-a[1],home[0]-a[0])
+    axis=np.array([math.cos(heading),math.sin(heading)])
+    normal=np.array([-axis[1],axis[0]])
+    stats=dict(screened=0,ranked=0,checked=0)
+    e.selection_stats['linked_views']=stats
+
+    def cost(path):
+        length,repeat,turn,counter=aisle.path_stats(path,memory)
+        eta=3.+length/speed+turn/rate
+        return eta,eta+1.6*repeat/speed+counter/rate,repeat
+
+    # The direct route is a comparison only when it has passed plan_return.
+    # An invalid straight chord cannot suppress an actually safe detour.
+    choices=[]
+    for share in (.33,.5,.67):
+        for offset in (-.8,.8,-1.6,1.6,-2.4,2.4):
+            q=np.asarray(a[:2])+share*distance*axis+offset*radius*normal
+            yaw=math.atan2(q[1]-a[1],q[0]-a[0])
+            back=math.atan2(home[1]-q[1],home[0]-q[0])
+            if (abs(wrap(yaw-a[2]))>2.25 or abs(wrap(back-yaw))>1.95
+                    or min(math.dist(q,a[:2]),math.dist(q,home))<1.55*radius
+                    or any(e.now-t<15. and math.dist(q,(x,y))<.45 for x,y,_,t in e.failed)):
+                continue
+            pivot=(*q,yaw)
+            leg=[a,(*a[:2],yaw),pivot]
+            link=[pivot,(*q,back),(*home,back)]
+            path=leg+link[1:]
+            eta,penalty,repeat=cost(path)
+            if (eta>left or near_home_detour(e,leg) or corridor_retrace(e,leg)
+                    or not aisle.open_leg(e,path) or not bypass_reserve(e,*leg[-2:])
+                    or not bypass_reserve(e,*link[-2:])):
+                continue
+            choices.append((leg,link,path,eta,penalty,repeat))
+    stats['screened']=len(choices)
+    if not choices:
+        return None
+    routes=[p for leg,_,path,*_ in choices for p in (leg[:-1],leg,path)]
+    if reference:
+        routes.append(reference)
+    gains=list(route_gains(e,a,routes))
+
+    def reward(counts):
+        n,floor,low,weak=counts
+        return n+2*floor+3*low+weak
+
+    base=reward(gains[-1])/cost(reference)[1] if reference else 0.
+    ranked=[]
+    for i,(_,_,_,_,penalty,_) in enumerate(choices):
+        turn,leg,full=gains[3*i:3*i+3]
+        extra=leg[0]-turn[0]
+        score=reward(full)/penalty
+        if (useful(leg) and extra>=8 and score>base and full[0]>leg[0]
+                and (not reference or reward(full)>reward(gains[-1]))):
+            ranked.append((score,i,extra))
+    stats['ranked']=len(ranked)
+    for score,i,extra in sorted(ranked,reverse=True)[:4]:
+        leg,link,_,eta,_,repeat=choices[i]
+        stats['checked']+=1
+        if (not reserve(e,leg) or not adaptive_reserve(e,leg)
+                or not home_link_valid(e,leg[-1],link) or not approach_tail(e,link)):
+            continue
+        leg_count,full_count=gains[3*i+1][0],gains[3*i+2][0]
+        info=dict(reason='clear',search_space='linked_camera_view',local_bypass=True,adaptive=True,
+                  observation_exit=dict(motion_targets=extra,targets=leg_count),
+                  linked_view=dict(estimated_s=eta,estimated_repeat_m=repeat,full_targets=full_count,
+                                   rate=score,reference_rate=base),
+                  home_link=dict(method='verified_forward',path=link,braking_tail=True))
+        e.selection_stats['status']='SELECTED_LINKED_VIEW'
+        return leg,float(leg_count),info

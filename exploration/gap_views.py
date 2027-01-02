@@ -96,6 +96,31 @@ def visible_floor(e, xy, yaw, target):
     return clear_ray(m,origin,endpoint)
 
 
+def inspection_order(e,choices):
+    """Retain measured arrival direction across a stationary camera sweep.
+
+    Prefer a different departure among the same top six gap poses. A
+    necessary return out of a dead end remains eligible. This screen does
+    not replace the actual connector, reserve or live retrace checks.
+    """
+    ranked=sorted(choices,key=lambda p:-p[0])[:6]
+    if (not e.cfg.get('local_navigation') or e.cfg.get('camera_route')!='adaptive'
+            or not e.cfg.get('penalize_retrace') or not ranked):
+        return ranked
+    from .mission_progress import corridor_retrace
+    fresh=[]
+    retrace=[]
+    for item in ranked:
+        xy=item[1][:2]
+        a=tuple(e.pose)
+        yaw=math.atan2(xy[1]-a[1],xy[0]-a[0])
+        path=[a,(*a[:2],yaw),(*xy,yaw)]
+        (retrace if corridor_retrace(e,path) else fresh).append(item)
+    e.selection_stats['gap_departures']=dict(retrace=len(retrace),other=len(fresh),
+        reordered=bool(fresh and fresh[0] is not ranked[0]))
+    return fresh+retrace
+
+
 def inspection(e, clear):
     from .local_route import reserved_approach
     if e.now-e.began < 22.:
@@ -149,7 +174,7 @@ def inspection(e, clear):
             bonus=(len(keys)+floor)/70.
             return score*(1.+bonus)*(.95+.4*gap['overhead']),goal,gap
         choices=[priority(item,view) for item,view in zip(choices,views)]
-    for score,goal,gap in sorted(choices,key=lambda p:-p[0])[:6]:
+    for score,goal,gap in inspection_order(e,choices):
         if not e.valid(goal,goal):
             continue
         path,info = route_with_start_connectors(m,e.grid,e.pose,goal,clear,e.valid,

@@ -550,7 +550,7 @@ class Explorer:
         diagnostics={k:details[k] for k in (
             'sampled_positions','headings','gain_pass','endpoint_checked','endpoint_valid',
             'astar_attempted','search_budget','rejections','queue_resumed','queue_remaining',
-            'home_observation','closing_plan','primary_wall_s','ranking_wall_s','fallback_wall_s',
+            'home_observation','closing_plan','linked_views','gap_departures','primary_wall_s','ranking_wall_s','fallback_wall_s',
             'patrol_checked','deep_search_reason','deep_patrol_reason','home_link_wall_s',
             'deep_wall_s','patrol_wall_s','attempts') if k in details}
         self.selection_events.append(dict(time=self.now,diagnostics=diagnostics,epoch=result.get('epoch'),
@@ -720,7 +720,10 @@ class Explorer:
                     return False
             if link is not None:
                 from .local_route import home_link_valid
-                if not home_link_valid(self,path[-1],link['path']):
+                from .return_route import approach_tail
+                if (not home_link_valid(self,path[-1],link['path'])
+                        or (link.get('braking_tail') and
+                            (not aisle.open_leg(self,link['path']) or not approach_tail(self,link['path'])))):
                     self.selection_stats['status']='HOME_LINK_LOST'
                     self.failed.append((*path[-1],self.now))
                     self.failed=self.failed[-48:]
@@ -1089,6 +1092,10 @@ class Explorer:
                     if alternative and alternative[1]>0 and alternative[2].get('fallback_reserve'):
                         proposal=alternative
                         proposal[2]['local_bypass']=True
+                if (proposal is None and self.boundary_trusted and self.cfg.get('local_navigation')
+                        and 'linked_views' not in stats):
+                    from .closing_views import linked_view
+                    proposal=linked_view(self)
                 if proposal is None and self.boundary_trusted:
                     from .residual_views import face_home,offer
                     proposal=face_home(self) or offer(self,'no_fresh_leg')

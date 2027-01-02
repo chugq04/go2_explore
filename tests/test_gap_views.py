@@ -72,3 +72,18 @@ class GapViewTests(unittest.TestCase):
         np.testing.assert_array_equal(actual['unknown'],actual['task']&~actual['observed'])
         self.assertFalse(actual['inferred'].any())
         self.assertLessEqual(diagnostic['fraction'],1.)
+
+
+class InspectionOrderTests(unittest.TestCase):
+    def test_measured_chord_penalizes_reversal_but_keeps_the_only_exit(self):
+        from tests.test_window_route import turn_fixture
+        from exploration.gap_views import inspection_order
+        e,path=turn_fixture()
+        e.cfg.update(local_navigation=True,camera_route='adaptive',penalize_retrace=True)
+        back=(10.,path[-1],{})
+        side=(8.,(0.,1.5,np.pi/2),{})
+        self.assertEqual(inspection_order(e,[back,side]),[side,back])
+        self.assertTrue(e.selection_stats['gap_departures']['reordered'])
+        self.assertEqual(inspection_order(e,[back]),[back])
+        e.history=e.history[41:]
+        self.assertEqual(inspection_order(e,[back,side]),[back,side])
