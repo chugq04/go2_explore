@@ -171,6 +171,34 @@ def observation_exit(e, clear, sweep):
     return sweep
 
 
+def lane_samples(e):
+    """Sample exact approach chords as well as a body-relative angular fan.
+
+    A few degrees can separate a padded exit from a clipped corner. Sample
+    sparse points on the *measured* incoming trace, including slight normal
+    offsets. History does not supply free space or an executable reverse.
+    """
+    start=tuple(e.pose)
+    previous=None
+    sampled=0
+    for _,x,y,*_ in reversed(e.history):
+        length=math.dist((x,y),start[:2])
+        if length>3.6 or sampled>=12:
+            break
+        if length<1.05 or (previous and math.dist((x,y),previous)<.24):
+            continue
+        previous=(x,y)
+        sampled+=1
+        yaw=math.atan2(y-start[1],x-start[0])
+        for shift in (0.,e.map.resolution,-e.map.resolution):
+            turn=wrap(yaw+math.atan2(shift,length)-start[2])
+            if abs(turn)<=math.radians(130):
+                yield turn,math.hypot(length,shift),'approach'
+    for deg in range(-130,131,10):
+        for length in (1.1,1.55,2.1,2.65):
+            yield math.radians(deg),length,'fan'
+
+
 def revisit_exit(e,sweep):
     """After measured dwell, look for missing surfaces along a known lane.
 
@@ -198,48 +226,53 @@ def revisit_exit(e,sweep):
     rate=e.cfg['yaw_speed_rps']
     info=dict(search_space='observed_lane_view',adaptive=True,local_bypass=True,reason='clear')
     candidates=[]
-    for deg in range(-130,131,10):
-        turn=math.radians(deg)
+    for turn,length,source in lane_samples(e):
         yaw=wrap(start[2]+turn)
         pivot=(*start[:2],yaw)
-        for length in (1.1,1.55,2.1,2.65):
-            q=(start[0]+length*math.cos(yaw),start[1]+length*math.sin(yaw),yaw)
-            cell=e.map.world_to_grid(q[:2])
-            if (not e.map._valid(cell) or not e.grid['supported'][tuple(cell)]
-                    or e.grid['overhead'][tuple(cell)] or not bypass_reserve(e,pivot,q)
-                    or any(e.now-t<15. and math.dist(q[:2],(x,y))<.45 for x,y,_,t in e.failed)):
-                continue
-            path=[start,pivot,q] if deg else [start,q]
-            if (not aisle.open_leg(e,path) or corridor_retrace(e,path,info)
-                    or aisle.inspection_cost(e,path,memory) is None):
-                continue
-            _,repeat,_,_=aisle.path_stats(path,memory)
-            eta=1.5+abs(turn)/rate+length/speed
-            extra=max(0.,remaining(q[:2])-remaining(start[:2]))
-            if (not repeat or (extra>0 and eta+remaining(q[:2])/speed>left)
-                    or costly_departure(e,path,dict(search_space='forward_corridor'))):
-                continue
-            cost=eta+(1.6*repeat+extra)/speed
-            candidates.append((path,turn,length,repeat,cost))
+        q=(start[0]+length*math.cos(yaw),start[1]+length*math.sin(yaw),yaw)
+        cell=e.map.world_to_grid(q[:2])
+        if (not e.map._valid(cell) or not e.grid['supported'][tuple(cell)]
+                or e.grid['overhead'][tuple(cell)] or not bypass_reserve(e,pivot,q)
+                or any(e.now-t<15. and math.dist(q[:2],(x,y))<.45 for x,y,_,t in e.failed)):
+            continue
+        path=[start,pivot,q] if abs(turn)>1.e-8 else [start,q]
+        if (not aisle.open_leg(e,path) or corridor_retrace(e,path,info)
+                or aisle.inspection_cost(e,path,memory) is None):
+            continue
+        _,repeat,_,_=aisle.path_stats(path,memory)
+        eta=1.5+abs(turn)/rate+length/speed
+        extra=max(0.,remaining(q[:2])-remaining(start[:2]))
+        if (not repeat or (extra>0 and eta+remaining(q[:2])/speed>left)
+                or costly_departure(e,path,dict(search_space='forward_corridor'))):
+            continue
+        cost=eta+(1.6*repeat+extra)/speed
+        candidates.append((path,turn,length,repeat,cost,source))
     e.selection_stats['lane_views']=len(candidates)
+    e.selection_stats['approach_chords']=sum(q[-1]=='approach' for q in candidates)
     if not candidates:
         return sweep
     routes=[row[0] for row in candidates]
     counts=list(route_gains(e,start,routes+[p[:-1] for p in routes]))
     ranked=[]
-    for i,(_,turn,_,_,cost) in enumerate(candidates):
+    for i,(_,turn,_,_,cost,_) in enumerate(candidates):
         full=counts[i]
         n,floor,low,weak=[v-u for v,u in zip(full,counts[i+len(routes)])]
         if n<8 or not useful(full):
             continue
         score=(n+2*floor+3*low+weak)/cost
         ranked.append((score,i,n))
-    for score,i,n in sorted(ranked,reverse=True)[:12]:
-        path,turn,length,repeat,_=candidates[i]
+    # Keep the original fan's validation budget. Nearby samples from one
+    # approach must not crowd out all the other directions.
+    quota={'fan':12,'approach':6}
+    for score,i,n in sorted(ranked,reverse=True):
+        path,turn,length,repeat,_,source=candidates[i]
+        if not quota[source]:
+            continue
+        quota[source]-=1
         if not local_reserve(e,path) or not reserve(e,path):
             continue
         info.update(length_m=length,travel_yaw=path[-1][2],observation_exit=dict(
-            dwell_s=dwell,turn_rad=turn,overlap_m=repeat,targets=counts[i][0],
+            source=source,dwell_s=dwell,turn_rad=turn,overlap_m=repeat,targets=counts[i][0],
             motion_targets=n,rate=score))
         e.selection_stats.update(status='SELECTED_OBSERVED_LANE_VIEW')
         return path,float(counts[i][0]),info

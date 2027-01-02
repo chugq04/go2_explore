@@ -112,3 +112,73 @@ class SurveyQueueTests(unittest.TestCase):
         with patch('exploration.residual_views.route_gains',return_value=[(80,0,0,0)]*2):
             self.assertIsNone(aisle.inspect_home(e))
         self.assertEqual(e.selection_stats['home_observation'],'no_moving_gain')
+
+    def test_prefetch_uses_turn_progress_without_delaying_straights(self):
+        from types import SimpleNamespace
+        e=self.scene()
+        e._selector=SimpleNamespace(pending=False)
+        e.last_plan_info={'search_space':'residual_camera_sweep'}
+        e.goal=np.array([0.,0.,2.])
+        e.follower.set_path([tuple(e.pose),tuple(e.goal)])
+        with patch.object(e,'_request_selection') as submit:
+            e._maybe_prefetch()
+            submit.assert_not_called()
+            e.pose[2]=1.6
+            e._maybe_prefetch()
+            submit.assert_called_once_with(prefetch=True)
+            e.pose[2]=0.
+            e.follower.set_path([tuple(e.pose),(.7,0.,0.)])
+            e.goal=np.array(e.follower.path[-1])
+            e._maybe_prefetch()
+            self.assertEqual(submit.call_count,2)
+
+    def test_do_not_resubmit_a_turn_longer_than_time_remaining(self):
+        from exploration.visual_route import inspect_turn
+        e=self.scene()
+        e.now=239.
+        with patch('exploration.visual_route.predict',side_effect=AssertionError('impossible turn')):
+            self.assertIsNone(inspect_turn(e))
+        with patch.object(e,'_candidate_gain',return_value=20.),patch.object(e,'valid',return_value=False):
+            self.assertIsNone(e._select_probe())
+        self.assertIsNone(e.active_result)
+
+
+class ApproachChords(unittest.TestCase):
+    def test_oblique_chord_must_pass_full_forward_and_braking_checks(self):
+        from exploration.adaptive_route import revisit_exit
+        for sign in (-1.,1.):
+            e=fixture()
+            e.cfg['local_navigation']=True
+            angle=sign*math.radians(55.)
+            axis=np.array([math.cos(angle),math.sin(angle)])
+            e.history=[[e.now-8.-i/10.,*(axis*i*.02),angle-math.pi]
+                       for i in range(140,0,-1)]
+            e.history.extend([e.now-i/10.,*e.pose] for i in range(80,-1,-1))
+            valid=e.valid
+            def constrained(a,b):
+                if math.dist(a[:2],b[:2])>.01 and abs(math.sin(a[2]-angle))>.001:
+                    return False
+                return valid(a,b)
+            with patch.object(e,'valid',side_effect=constrained):
+                path,_,info=revisit_exit(e,None)
+                self.assertEqual(info['observation_exit']['source'],'approach')
+                self.assertAlmostEqual(path[-1][2],angle)
+                self.assertTrue(all(constrained(a,b) for a,b in zip(path,path[1:])))
+                self.assertGreaterEqual(info['observation_exit']['motion_targets'],8)
+            # Old poses never exempt a new occupied sheet.
+            i=e.map.world_to_grid([.40,0.])[0]
+            e.map.hits[i,:,:]=1
+            e.grid=e.map.query_2d()
+            self.assertFalse(e._apply_selection_result(dict(result(e,path),info=info)))
+            self.assertFalse(e.camera_coverage.records)
+
+    def test_stationary_arrival_rechecks_exit_before_short_probe(self):
+        from tests.test_forward_handoffs import result
+        e=fixture()
+        e.cfg['local_navigation']=True
+        e.history=[[e.now-i/10.,*e.pose] for i in range(80,-1,-1)]
+        path=[tuple(e.pose),(.3,0.,0.)]
+        offer=dict(result(e,path,'prefetch'),info=dict(search_space='verified_probe',probe_action='forward'))
+        self.assertFalse(e._apply_selection_result(offer))
+        self.assertEqual(e.selection_stats['status'],'RECHECK_EXIT_AT_ARRIVAL')
+        self.assertTrue(e._apply_selection_result(dict(offer,mode='normal')))

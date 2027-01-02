@@ -380,6 +380,12 @@ def inspect_turn(e,after_forward=False):
     start=tuple(e.pose)
     trials=[[start,(*start[:2],wrap(start[2]+s*angle))]
             for s in (-1,1) for angle in (math.pi/3,math.pi/2,math.pi*.75,math.pi*.94)]
+    if e.cfg.get('local_navigation') and e.cfg.get('camera_route')=='adaptive':
+        # Apply the live handoff's yaw-time check before tracing views.
+        left=aisle.budget_left(e)
+        trials=[p for p in trials if abs(wrap(p[1][2]-start[2]))/e.cfg['yaw_speed_rps']<=left]
+        if not trials:
+            return None
     points=[path_samples(p) for p in trials]
     poses=list(dict.fromkeys(q for path in points for q in path))
     views=dict(zip(poses,predict(e,poses,stride=5)))

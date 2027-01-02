@@ -168,9 +168,14 @@ def linked_view(e,reference=None):
     # The direct route is a comparison only when it has passed plan_return.
     # An invalid straight chord cannot suppress an actually safe detour.
     choices=[]
+    # Coarse offsets can lie entirely outside a measured aisle even when
+    # a smaller baseline inside it exposes new surfaces. Sample down to
+    # one camera target cell without changing any obstacle margins.
+    step=e.camera_coverage.resolution
+    offsets=(step,2*step,3*step,.8*radius,1.6*radius,2.4*radius)
     for share in (.33,.5,.67):
-        for offset in (-.8,.8,-1.6,1.6,-2.4,2.4):
-            q=np.asarray(a[:2])+share*distance*axis+offset*radius*normal
+        for offset in (sign*r for r in offsets for sign in (-1,1)):
+            q=np.asarray(a[:2])+share*distance*axis+offset*normal
             yaw=math.atan2(q[1]-a[1],q[0]-a[0])
             back=math.atan2(home[1]-q[1],home[0]-q[0])
             if (abs(wrap(yaw-a[2]))>2.25 or abs(wrap(back-yaw))>1.95

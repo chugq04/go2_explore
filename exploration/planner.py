@@ -550,7 +550,7 @@ class Explorer:
         diagnostics={k:details[k] for k in (
             'sampled_positions','headings','gain_pass','endpoint_checked','endpoint_valid',
             'astar_attempted','search_budget','rejections','queue_resumed','queue_remaining',
-            'home_observation','closing_plan','linked_views','gap_departures','primary_wall_s','ranking_wall_s','fallback_wall_s',
+            'home_observation','closing_plan','linked_views','gap_departures','approach_chords','primary_wall_s','ranking_wall_s','fallback_wall_s',
             'patrol_checked','deep_search_reason','deep_patrol_reason','home_link_wall_s',
             'deep_wall_s','patrol_wall_s','attempts') if k in details}
         self.selection_events.append(dict(time=self.now,diagnostics=diagnostics,epoch=result.get('epoch'),
@@ -616,6 +616,16 @@ class Explorer:
                 if costly_departure(self,path,result['info']):
                     self.selection_stats['status']='DEFER_LATE_DEPARTURE'
                     return False
+                if (self.cfg.get('local_navigation') and self.cfg.get('camera_route')=='adaptive'
+                        and result.get('mode')=='prefetch' and result['info'].get('probe_action')
+                        and aisle.budget_left(self)>35.):
+                    from .adaptive_route import recent_dwell
+                    if recent_dwell(self)>=6.:
+                        # A predicted arrival never has measured residence.
+                        # Give the exit search one chance from the real pose
+                        # before accepting another short probe or yaw change.
+                        self.selection_stats['status']='RECHECK_EXIT_AT_ARRIVAL'
+                        return False
                 if result['info'].get('residual_view'):
                     from .residual_views import fresh
                     # A predicted arrival cannot establish the absence of a
@@ -838,6 +848,16 @@ class Explorer:
         # very close in XY even when several metres remain around an obstacle.
         rest=[self.pose]+self.follower.path[self.follower.index:]
         remaining=sum(math.hypot(b[0]-a[0],b[1]-a[1]) for a,b in zip(rest,rest[1:]))
+        if (self.cfg.get('local_navigation') and self.cfg.get('camera_route')=='adaptive'
+                and self.follower.index==len(self.follower.path)-1 and self.follower.index>0
+                and math.dist(rest[-1][:2],self.follower.path[-2][:2])<1.e-7):
+            # The last primitive is a camera pivot. XY remaining can be zero
+            # throughout a 10 s turn. Use new lidar and camera observations
+            # from the turn before predicting the exit. This never stops or
+            # slows an active turn, or delays a straight-to-arc preview.
+            seconds=abs(wrap(rest[-1][2]-self.pose[2]))/self.cfg['yaw_speed_rps']
+            if seconds>2.5:
+                return
         threshold=self._prefetch_distance
         if self.cfg.get('body_envelope')=='general_fast':
             # At initial crawl, a 2m preview can predate the first useful
@@ -895,6 +915,10 @@ class Explorer:
                     target=self.pose.copy();target[:2]+=sign*distance*np.array([math.cos(target[2]),math.sin(target[2])])
                     targets.append(target)
             for target in targets:
+                if (action=='turn' and self.cfg.get('local_navigation')
+                        and self.cfg.get('camera_route')=='adaptive'
+                        and abs(wrap(target[2]-self.pose[2]))/self.cfg['yaw_speed_rps']>aisle.budget_left(self)):
+                    continue
                 if (action=='turn' and self.cfg.get('camera_route') in ('glide','adaptive') and any(
                         self.now-t<30. and math.hypot(target[0]-x,target[1]-y)<.25
                         and abs(wrap(target[2]-yaw))<.18 for t,x,y,yaw in self.history[-320:])):
