@@ -488,7 +488,6 @@ class Explorer:
                 self._prefetched_result=result
                 if self.camera_coverage is not None:self._extend_straight(result)
             else:
-                self._candidate_cursor=result['cursor'];self._patrol_cursor=result.get('patrol_cursor',0)
                 self._handoff_counts['discarded']+=1
                 if self._cancel_blocked_start(result):
                     self._record_selection(result,False,'START_GOAL_OCCUPIED')
@@ -547,7 +546,14 @@ class Explorer:
         if self.cfg.get('camera_route') not in ('glide','adaptive'):return
         path=result.get('path')
         info=result.get('info',{}) if path else {}
-        self.selection_events.append(dict(time=self.now,epoch=result.get('epoch'),
+        details=result.get('selection',{})
+        diagnostics={k:details[k] for k in (
+            'sampled_positions','headings','gain_pass','endpoint_checked','endpoint_valid',
+            'astar_attempted','search_budget','rejections','queue_resumed','queue_remaining',
+            'home_observation','closing_plan','primary_wall_s','ranking_wall_s','fallback_wall_s',
+            'patrol_checked','deep_search_reason','deep_patrol_reason','home_link_wall_s',
+            'deep_wall_s','patrol_wall_s','attempts') if k in details}
+        self.selection_events.append(dict(time=self.now,diagnostics=diagnostics,epoch=result.get('epoch'),
             mode=result.get('mode'),identity=result.get('identity'),pose=self.pose.tolist(),
             goal=path[-1] if path else None,proposed=info.get('search_space'),
             worker_status=result.get('selection',{}).get('status'),worker_wall_s=result.get('wall_s'),
@@ -586,8 +592,9 @@ class Explorer:
         if result.get('mode')=='prefetch':self.selection_stats['status']='PREFETCH_READY'
         self.selection_stats['worker_wall_s']=result['wall_s']
         self.selection_stats['snapshot_revision']=result['map_revision']
-        self._candidate_cursor=result['cursor']
-        self._patrol_cursor=result.get('patrol_cursor',0)
+        if result.get('mode')!='prefetch':
+            self._candidate_cursor=result['cursor']
+            self._patrol_cursor=result.get('patrol_cursor',0)
         if self.manual or self.navigation_hold=='current_pose_map_conflict':return False
         path=result['path'];old=np.asarray(result['pose'])
         if (np.linalg.norm(old[:2]-self.pose[:2])>.25 or abs(wrap(old[2]-self.pose[2]))>.30):
@@ -653,7 +660,10 @@ class Explorer:
             self.selection_stats['status']='SURVEY_EXIT_BLOCKED'
             return False
         if result['info'].get('search_space')=='home_inspection':
-            if not self.map.hits[tuple(result['info']['voxel'])]:
+            from .home_observation import survey_current
+            if (not self.map.hits[tuple(result['info']['voxel'])]
+                    or (self.cfg.get('local_navigation') and self.cfg.get('camera_route')=='adaptive'
+                        and not survey_current(self,result['info'],path))):
                 self.selection_stats['status']='HOME_REOBSERVATION_STALE'
                 return False
         if result['info'].get('roof_turn'):
@@ -918,12 +928,19 @@ class Explorer:
                 or getattr(self,'_deep_attempted_this_selection',False)
                 or self.now-self._last_substantial_view_gain<float(self.cfg.get('deep_search_stall_s',10.))):
             return [],{'reason':'deep_search_not_due'}
+        seconds=float(self.cfg.get('deep_search_wall_s',30.))
+        if getattr(self,'_bounded_survey',False):
+            seconds=min(seconds,self._fallback_deadline-time.perf_counter())
+            if seconds<=0.:
+                return [],{'reason':'defer_deep_search_budget'}
         self._deep_attempted_this_selection=True
+        began=time.perf_counter()
         path,info=astar(self.pose,goal,self.valid,allow_reverse=self.follower.allow_reverse,
             resolution=float(self.cfg.get('deep_search_resolution_m',.10)),
             max_expansions=int(self.cfg.get('deep_search_expansions',5000)),
-            max_seconds=float(self.cfg.get('deep_search_wall_s',30.)),
+            max_seconds=seconds,
             tolerance=float(self.cfg.get('deep_goal_tolerance_m',.12)))
+        self.selection_stats['deep_wall_s']=time.perf_counter()-began
         info=dict(info,deep_budget_recovery=True,requested_goal=list(goal),
                   original_short_search_budget_s=self.cfg.get('astar_wall_time_s',.30))
         if path:
@@ -972,11 +989,14 @@ class Explorer:
         if not len(order):return False
         offset=self._patrol_cursor%len(order);order=np.r_[order[offset:],order[:offset]]
         deadline=time.perf_counter()+float(self.cfg.get('patrol_selection_wall_s',8.))
+        if getattr(self,'_bounded_survey',False):
+            deadline=min(deadline,self._fallback_deadline)
         checked=0;deep_goal=None
         for index in order[:20]:
             if time.perf_counter()>deadline:break
             checked+=1
             self._patrol_cursor=(offset+checked)%len(order)
+            self.selection_stats['patrol_checked']=checked
             if novelty[index]<self.cfg.get('view_pose_novelty_m',.55):continue
             pos=positions[index]
             if self._preview_returns_to_committed_leg(pos):continue
@@ -1010,6 +1030,16 @@ class Explorer:
         return False
 
     def _select(self):
+        self._next_view_page=None
+        self._fallback_started=None
+        self._selection_started=time.perf_counter()
+        try:
+            return self._select_inner()
+        finally:
+            if self._fallback_started is not None:
+                self.selection_stats['fallback_wall_s']=time.perf_counter()-self._fallback_started
+
+    def _select_inner(self):
         after_forward=self.last_plan_info.get('probe_action')=='forward'
         self._deep_attempted_this_selection=False
         self.selection_stats=dict(status='SEARCHING',sampled_positions=0,headings=0,gain_pass=0,
@@ -1142,6 +1172,13 @@ class Explorer:
                 if info.get('search_space')=='interior_camera_gap':self.last_interior=self.now
                 self.goal_log.append(dict(time=self.now,goal=self.goal.tolist(),predicted_gain=gain,search=info))
                 return gain
+        from . import view_queue
+        self._bounded_survey=view_queue.enabled(self)
+        self._fallback_started=time.perf_counter()
+        stats['primary_wall_s']=self._fallback_started-self._selection_started
+        # Slice the long recovery and audit work across fresh snapshots.
+        # No deadline converts an incomplete search into an empty room.
+        self._fallback_deadline=self._fallback_started+2.
         # A circular prefilter must not discard an otherwise valid narrow,
         # heading-constrained passage before the full 3-D checker sees it.
         eligible &= clear>float(min(self.map.half_extents))
@@ -1171,12 +1208,22 @@ class Explorer:
         xy=xy[keep]
         stats['sampled_positions']=int(len(xy))
         candidates=[]
+        page=None
+        if self._bounded_survey:
+            saved=getattr(self,'_view_page',None)
+            if saved and saved.current(self):
+                candidates=view_queue.remaining(self,saved,xy)
+            page=saved if candidates else view_queue.Page.start(self)
+            stats.update(queue_resumed=len(candidates),attempts=[])
+        resumed=bool(candidates)
+        threshold=(self.cfg.get('candidate_min_view_gain_m3',.005) if self.coverage_metric=='view_3d'
+                   else self.cfg['candidate_min_gain_m2'])
         trail=np.asarray([p[1:3] for p in self.history if self.now-30<p[0]<self.now-1.])
         memory=None
         if self.cfg.get('penalize_retrace') and len(self.history)>15:
             from scipy.spatial import cKDTree
             memory=cKDTree(np.asarray(self.history[:-10:3])[:,1:3])
-        for pos in xy:
+        for pos in (() if resumed else xy):
             if self._preview_returns_to_committed_leg(pos):
                 stats['rejections']['committed_leg_return']=stats['rejections'].get('committed_leg_return',0)+1
                 continue
@@ -1199,9 +1246,9 @@ class Explorer:
                        and abs(wrap(angle-f[2]))<.20 and self.now-f[3]<8. for f in self.failed):
                     stats['rejections']['goal_cooldown']=stats['rejections'].get('goal_cooldown',0)+1
                     continue
+                if self._bounded_survey and not view_queue.possible(self,pos,angle):
+                    continue
                 gain=self._candidate_gain(pos,angle)
-                threshold=(self.cfg.get('candidate_min_view_gain_m3',.005) if self.coverage_metric=='view_3d'
-                           else self.cfg['candidate_min_gain_m2'])
                 if gain<threshold:continue
                 # Rank by achievable information per estimated execution time.
                 # A 180-degree observation turn at .2rad/s costs ~16s, not the
@@ -1229,8 +1276,10 @@ class Explorer:
                     score*=.20+.80*room
                 candidates.append((score,gain,pos,angle))
         candidates.sort(key=lambda a:a[0],reverse=True)
-        stats['gain_pass']=len(candidates)
-        count=len(candidates);offset=self._candidate_cursor%count if count else 0
+        stats['gain_pass']=0 if resumed else len(candidates)
+        stats['ranking_wall_s']=time.perf_counter()-self._fallback_started
+        count=len(candidates)
+        offset=self._candidate_cursor%count if count and page is None else 0
         ordered=candidates[offset:]+candidates[:offset]
         checked=0;deep_targets=[]
         endpoint_budget=int(self.cfg.get('candidate_endpoint_budget',240))
@@ -1238,6 +1287,12 @@ class Explorer:
         for _,gain,pos,angle in ordered:
             if checked>=endpoint_budget or stats['astar_attempted']>=search_budget:break
             checked+=1;stats['endpoint_checked']+=1
+            if resumed:
+                stats['headings']+=1
+                gain=self._candidate_gain(pos,angle)
+                if gain<threshold:
+                    continue
+                stats['gain_pass']+=1
             # Invalid high-rank endpoints do not consume the A* search budget.
             if not self.valid((*pos,angle),(*pos,angle)):
                 reason=getattr(self,'last_rejection',{}).get('reason','invalid_endpoint')
@@ -1245,6 +1300,7 @@ class Explorer:
                 continue
             stats['endpoint_valid']+=1;stats['astar_attempted']+=1
             path=[];info={}
+            began=time.perf_counter()
             if self.cfg.get('grid_guidance',False):
                 path,info=route_with_start_connectors(self.map,grid,self.pose,(*pos,angle),clear,
                     self.valid,None if self.start_region is None else self.start_region.support,
@@ -1257,6 +1313,9 @@ class Explorer:
                 path,info=astar(self.pose,(*pos,angle),self.valid,resolution=.15,allow_reverse=self.follower.allow_reverse,
                                 max_expansions=int(self.cfg.get('astar_expansions',2500)),
                                 max_seconds=float(self.cfg.get('astar_wall_time_s',.30)))
+            if self._bounded_survey:
+                stats['attempts'].append(dict(goal=[*pos,angle],wall_s=time.perf_counter()-began,
+                    reason=info['reason'],expanded=info.get('expanded')))
             self.last_plan_info=info
             if path and aisle.enabled(self):
                 if not aisle.open_leg(self,path):
@@ -1281,7 +1340,11 @@ class Explorer:
             deep_targets.append((gain,(*pos,angle)))
             # A budget limit or common start problem is not evidence that a
             # particular (x,y,yaw) target is bad. Do not blacklist it here.
-        stats['searched_all']=(checked==count and stats['search_budget']==0
+        if page is not None:
+            self._next_view_page=page.after(ordered,checked)
+            stats['queue_remaining']=len(self._next_view_page.pending) if self._next_view_page else 0
+        stats['searched_all']=(not resumed and not any(k in stats['rejections'] for k in ('late_outward','time_lower_bound'))
+                               and checked==count and stats['search_budget']==0
                                and not stats.get('reserve_rejections') and not stats.get('home_detours_filtered')
                                and not stats.get('home_link_rejections'))
         stats['status']='SAMPLED_EXHAUSTED' if stats['searched_all'] else 'SEARCH_INCOMPLETE'
@@ -1314,10 +1377,17 @@ class Explorer:
                 return actual_gain
         if (self.coverage_metric=='view_3d' and self.cfg.get('audit_unvisited_view_poses',False)
                 and not (self.cfg.get('camera_route') in ('flow','glide','adaptive') and getattr(self,'_prefetch_anchor',None) is not None)
-                and self._select_unvisited_view_pose(patrol_xy,clear)):
-            return 0.
-        probe=self._select_probe()
-        if probe is not None:return probe
+                and (not self._bounded_survey or time.perf_counter()<self._fallback_deadline)):
+            began=time.perf_counter()
+            if self._bounded_survey:
+                patrol_xy=[p for p in patrol_xy if view_queue.possible(self,p)]
+            found=self._select_unvisited_view_pose(patrol_xy,clear)
+            stats['patrol_wall_s']=time.perf_counter()-began
+            if found:
+                return 0.
+        if not self.cfg.get('prefer_quick_useful_probe',False):
+            probe=self._select_probe()
+            if probe is not None:return probe
         self._clear_active_path()
         return 0.
 
@@ -1469,6 +1539,12 @@ class Explorer:
         else:
             if self.cfg.get('local_navigation'):
                 from .local_route import advance_survey,schedule
+                if self.goal is not None and self.last_plan_info.get('measurement_cells'):
+                    from .home_observation import unresolved,visible
+                    cells=self.last_plan_info['measurement_cells']
+                    if unresolved(self)!=cells or not visible(self,self.goal,cells):
+                        self.last_plan_info['abandoned']=dict(time=self.now,reason='measurement_changed')
+                        self._clear_active_path()
                 if self.goal is not None:
                     advance_survey(self)
                 if schedule(self):

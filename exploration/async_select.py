@@ -22,6 +22,9 @@ def snapshot(explorer,predicted_pose=None):
     e=copy.copy(explorer);m=copy.copy(explorer.map)
     for name in ('hits','free','support_hits','height_sum'):
         setattr(m,name,getattr(m,name).copy())
+    if explorer.cfg.get('local_navigation') and explorer.cfg.get('camera_route')=='adaptive':
+        from .home_observation import unresolved
+        e._home_observation_cells=unresolved(explorer)
     m.raw_hit_history=np.empty(0,np.uint16);m.free_scan_counts=np.empty(0,np.uint16)
     m._hit_meta={};m._frame_stamps=set()
     m._support_cache=None if explorer.map._support_cache is None else explorer.map._support_cache.copy()
@@ -68,6 +71,8 @@ def snapshot(explorer,predicted_pose=None):
 
 
 def _worker(requests,replies):
+    # Page through *requests* only, never retain a map, path, score or verdict.
+    pages={}
     while True:
         item=requests.get()
         if item is None:return
@@ -79,7 +84,12 @@ def _worker(requests,replies):
             elif getattr(e,'_global_search_request',False):
                 from .global_views import choose_reachable_view
                 gain=choose_reachable_view(e,max_wall_s=float(e.cfg.get('global_view_search_wall_s',6.)))
-            else:gain=e._select()
+            else:
+                mode=e._selection_mode
+                e._view_page=pages.pop(mode,None)
+                gain=e._select()
+                if getattr(e,'_next_view_page',None) is not None:
+                    pages[mode]=e._next_view_page
             replies.put(dict(identity=identity,path=e.follower.path,goal=e.goal,gain=gain,
                 selection=e.selection_stats,info=e.last_plan_info,cursor=e._candidate_cursor,
                 mode=getattr(e,'_selection_mode','normal'),epoch=epoch,

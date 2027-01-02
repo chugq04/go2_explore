@@ -79,3 +79,47 @@ def propose(e,cells,deadline):
             if valid(e,path,cells) and time.perf_counter()<deadline:
                 return path
     return []
+
+
+def survey(e):
+    """Explore toward a recoverable low hit only with useful moving views.
+
+    Unlike a return-time measurement, this competes for survey time. Require
+    actual unresolved camera targets beyond what the pivot alone could see.
+    No plan relies on the hit disappearing. Both directions of this leg and
+    its braking tail must remain valid with the hit still present.
+    """
+    from .aisle import budget_left
+    from .residual_views import route_gains
+    cells=getattr(e,'_home_observation_cells',None)
+    if cells is None:
+        cells=unresolved(e)
+    if not cells:
+        e.selection_stats['home_observation']='no_eligible_hit'
+        return None
+    path=propose(e,cells,time.perf_counter()+.35)
+    if not path:
+        e.selection_stats['home_observation']='no_reversible_leg'
+        return None
+    a,p,b=path
+    eta=2.+abs(wrap(p[2]-a[2]))/e.cfg['yaw_speed_rps']+math.dist(a[:2],b[:2])/.23
+    if eta>budget_left(e):
+        e.selection_stats['home_observation']='time'
+        return None
+    full,pivot=route_gains(e,a,[path,path[:-1]])
+    extra=full[0]-pivot[0]
+    if extra<=0:
+        e.selection_stats['home_observation']='no_moving_gain'
+        return None
+    e.selection_stats.update(status='SELECTED_HOME_INSPECTION',home_observation='reversible')
+    return path,float(extra),dict(search_space='home_inspection',voxel=list(cells[0]),
+        measurement_cells=cells,adaptive=True,local_bypass=True,predicted_targets=extra,
+        reason='reobserve_approach')
+
+
+def survey_current(e,info,path):
+    """A changed conflict or traffic state invalidates the observation."""
+    cells=unresolved(e)
+    if not cells or cells!=info.get('measurement_cells') or len(path)!=3:
+        return False
+    return valid(e,path,cells)

@@ -170,6 +170,9 @@ def inspect_home(e):
     window=108. if e.cfg.get('camera_route')=='glide' else 85.
     if not 1.6<distance<5.0 or not 7.<budget_left(e)<window:
         return None
+    if e.cfg.get('local_navigation') and e.cfg.get('camera_route')=='adaptive':
+        from .home_observation import survey
+        return survey(e)
     hits=home_hits(e)
     if not len(hits):
         return None

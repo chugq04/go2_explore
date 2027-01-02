@@ -47,7 +47,7 @@ class ExplorationMapping(Mapping):
         if config.get('camera_route') in ('flow','glide','adaptive'):files.extend(['exploration/curve.py','exploration/corner_tiles.json'])
         if config.get('camera_route')=='adaptive':
             files.extend(['exploration/adaptive_route.py','exploration/closing_views.py',
-                          'exploration/branch_views.py','mapping/sim_layout.py'])
+                          'exploration/branch_views.py','exploration/view_queue.py','mapping/sim_layout.py'])
         if config.get('camera_route') in ('glide','adaptive'):files.extend(['exploration/glide.py','exploration/residual_views.py'])
         if config.get('row_sweeps'):files.append('exploration/row_route.py')
         self.motion_guard=None
