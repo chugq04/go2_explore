@@ -566,6 +566,10 @@ class ExplorationMapping(Mapping):
         if self.config.get('return_home'):
             report['interior_floor_gap']=self.gap
             report['exploration_progress']=self.progress.report()
+            if self.config.get('local_navigation'):
+                from .aisle import home_hits
+                m=self.explorer.map
+                report['low_rays']=dict(m.low_ray_stats,active_near_home=m.conflict_evidence(home_hits(self.explorer)))
             report['return_home']=self.home_control.report() if self.home_control else {'phase':'NOT_STARTED'}
             report['home_distance_m']=float(np.linalg.norm(self.explorer.pose[:2]-self.explorer.start[:2]))
             report['home_reached']=bool(self.home_control and self.home_control.success and not self.explorer.fault)

@@ -123,4 +123,77 @@ class Outliers(unittest.TestCase):
         e=self.evidence(m);self.assertEqual(e['prior_free_scans'],3)
 
 
+class LowIntervalTests(unittest.TestCase):
+    sensor=np.array([.025,.025,.5])
+    beams=np.array([[3.001,.001,.001],[3.049,.049,.029]])
+    low=np.array([2.825,.025,.075])
+
+    def make(self):
+        return VoxelMap((-1.,-1.,-.2),.05,(100,100,40),outlier_cleanup=True)
+
+    def test_independent_beams_with_same_endpoint_cell_count_once(self):
+        m=self.make()
+        cell=tuple(m.world_to_grid(self.low))
+        a,b=m.world_to_grid(self.beams)
+        np.testing.assert_array_equal(a,b)
+        m.update(self.beams,self.sensor,stamp=0.)
+        self.assertEqual(m.free_scan_counts[cell],0)
+        for stamp in (.1,.1,.2):
+            m.update(np.repeat(self.beams,5,axis=0),self.sensor,stamp=stamp,dense_ground=True)
+        self.assertEqual(m.free_scan_counts[cell],2)
+        self.assertTrue(m.free[cell])
+        self.assertEqual(m.low_ray_stats['scans'],2)
+        self.assertGreater(m.low_ray_stats['additional_cell_scans'],0)
+        self.assertLessEqual(m.free_scan_counts.max(),3)
+        self.assertFalse(m.free[tuple(m.world_to_grid([3.1,.025,.075]))])
+        self.assertFalse(m.support_hits[cell[:2]])
+
+    def test_unmeasured_counterframes_do_not_clear_and_prior_is_frozen(self):
+        for n in (2,3):
+            m=self.make()
+            cell=tuple(m.world_to_grid(self.low))
+            for i in range(n):
+                m.update(self.beams,self.sensor,stamp=i*.1,dense_ground=True)
+            m.update(self.low[None,:],self.sensor,stamp=.5,dense_ground=True)
+            for stamp in (1.,1.5,2.,2.5):
+                m.update(self.beams,self.sensor,stamp=stamp,dense_ground=True)
+            rec=m.conflict_evidence([cell])[0]
+            self.assertEqual(rec['prior_free_scans'],n)
+            self.assertFalse(rec['cleared'])
+            self.assertEqual(m.hits[cell],1)
+            self.assertGreater(rec['free_scan_counts'],n)
+
+    def test_grazing_and_range_limited_beams(self):
+        m=self.make()
+        m.max_range=1.
+        m.update(self.beams,self.sensor,stamp=.1,dense_ground=True)
+        self.assertEqual(m.low_ray_stats['ground_beams'],0)
+        self.assertFalse(m.free[tuple(m.world_to_grid(self.low))])
+        origin=np.array([0.,.025,.5])
+        p=np.array([[0.,.025,0.]])
+        self.assertFalse(len(m._low_intervals(p,np.array([.5]),origin)))
+
+    def test_exact_intervals_agree_with_independent_box_intersections(self):
+        m=self.make()
+        rng=np.random.default_rng(470)
+        # Use an independent ray / axis-aligned box test on individual beams.
+        for _ in range(18):
+            q=rng.uniform([-.85,-.85,-.03],[2.9,2.9,.03])
+            delta=q-self.sensor
+            length=np.linalg.norm(delta)
+            direction=delta/length
+            ids=np.indices((81,81,4)).reshape(3,-1).T+[0,0,4]
+            lo=m.origin+ids*m.resolution
+            hi=lo+m.resolution
+            lo[:,2]=np.maximum(lo[:,2],m.floor_tolerance)
+            hi[:,2]=np.minimum(hi[:,2],.15)
+            a,b=(lo-self.sensor)/direction,(hi-self.sensor)/direction
+            first=np.maximum(np.minimum(a,b).max(axis=1),0.)
+            last=np.minimum(np.maximum(a,b).min(axis=1),length-.2*m.resolution)
+            ok=(last-first>=.2*m.resolution)&(lo[:,2]<hi[:,2])
+            expected=np.ravel_multi_index(ids[ok].T,m.shape)
+            actual=m._low_intervals(q[None,:],np.array([length]),self.sensor)
+            np.testing.assert_array_equal(actual,expected)
+
+
 if __name__=='__main__':unittest.main()

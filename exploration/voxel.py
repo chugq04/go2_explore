@@ -109,6 +109,8 @@ class VoxelMap:
         self.free = np.zeros(self.shape, dtype=np.uint8)
         self.raw_hit_history = np.zeros(self.shape, dtype=np.uint16)
         self.free_scan_counts = np.zeros(self.shape, dtype=np.uint16)
+        self.low_ray_stats = dict(scans=0, ground_beams=0, additional_cell_scans=0,
+                                  newly_observed_cells=0, retired_low_hits=0)
         self.outlier_cleanup = bool(outlier_cleanup)
         self._hit_meta = {}
         self._frame_stamps = set()
@@ -150,6 +152,46 @@ class VoxelMap:
             flat = array.ravel()
             flat[indices] = np.minimum(flat[indices].astype(np.uint32)+amount,
                                        np.iinfo(array.dtype).max)
+
+    def _low_intervals(self, points, lengths, sensor):
+        """Traverse measured floor beams in the low obstacle band before merging.
+
+        Split each clipped segment at actual voxel faces. Never extend a beam
+        past its return, or infer a ray between samples. Exclude tangencies
+        and require at least 0.2 voxel of interior chord for extra evidence.
+        The ordinary carving pass is independent of this supplementary pass.
+        """
+        top=self.ground_z+.15
+        bottom=self.ground_z+self.floor_tolerance
+        if sensor[2]<=top or bottom>=top or not len(points):
+            return np.empty(0,int)
+        res=self.resolution
+        result=[]
+        for start in range(0,len(points),512):
+            beams=points[start:start+512]
+            length=lengths[start:start+512]
+            direction=(beams-sensor)/length[:,None]
+            lo=(sensor[2]-top)/-direction[:,2]
+            hi=np.minimum((sensor[2]-bottom)/-direction[:,2],length-.2*res)
+            span=np.maximum(hi-lo,0.)
+            origin=(sensor+lo[:,None]*direction-self.origin)/res
+            edges=[np.zeros((len(beams),1)),span[:,None]]
+            for axis in range(3):
+                v=direction[:,axis]/res
+                n=math.ceil(np.max(abs(v)*span))
+                if n:
+                    x=origin[:,axis]
+                    delta=np.where(v>0,np.floor(x)+1.-x,x-np.ceil(x)+1.)
+                    times=(delta[:,None]+np.arange(n))/np.where(v==0.,np.inf,abs(v))[:,None]
+                    edges.append(np.minimum(times,span[:,None]))
+            cuts=np.sort(np.hstack(edges),axis=1)
+            rows,k=np.nonzero(np.diff(cuts,axis=1)>=.2*res)
+            mid=(cuts[rows,k]+cuts[rows,k+1])*.5
+            xyz=origin[rows]+mid[:,None]*(direction[rows]/res)
+            inside=np.all(abs(xyz-np.rint(xyz))>1.e-9,axis=1)
+            cells=np.floor(xyz[inside]).astype(int)
+            result.append(np.ravel_multi_index(cells[self._valid(cells)].T,self.shape))
+        return np.unique(np.concatenate(result))
 
     def update(self, points, sensor, base_pose=None, stamp=None, *, dense_ground=False):
         p = np.asarray(points, dtype=float)
@@ -264,7 +306,21 @@ class VoxelMap:
                 self._increment_unique(self.free,extra[self.free.ravel()[extra]==0])
                 frame_free.append(extra)
         if frame_free:
-            self._increment_unique(self.free_scan_counts, np.unique(np.concatenate(frame_free)))
+            measured=np.unique(np.concatenate(frame_free))
+            if dense_ground and stamp is not None:
+                use=valid & ground
+                extra=self._low_intervals(beam_points[use],beam_lengths[use],sensor)
+                new=extra[self.free.ravel()[extra]==0]
+                self._increment_unique(self.free,new)
+                # A distinct scan counts once even when different beams
+                # share a return cell or repeat the main carving pass.
+                additional=np.setdiff1d(extra,measured,assume_unique=True)
+                self._increment_unique(self.free_scan_counts,additional)
+                self.low_ray_stats['scans']+=1
+                self.low_ray_stats['ground_beams']+=int(use.sum())
+                self.low_ray_stats['additional_cell_scans']+=len(additional)
+                self.low_ray_stats['newly_observed_cells']+=len(new)
+            self._increment_unique(self.free_scan_counts,measured)
         if self.outlier_cleanup and stamp is not None and distinct:
             self._counterevidence(beam_points,beam_lengths,sensor,float(stamp))
         if base_pose is not None:
@@ -332,6 +388,7 @@ class VoxelMap:
             status=self._outlier_status(key,meta)
             if status['clearance_eligible']:
                 self.hits.ravel()[key]=0
+                self.low_ray_stats['retired_low_hits']+=1
                 meta['cleared']=True
                 # DO NOT create free: before first hit >=3 real free scans were
                 # mandatory, and the original evidence remains in self.free.
